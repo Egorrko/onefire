@@ -9,16 +9,15 @@
 set -euo pipefail
 
 help() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; }
-case "${1:-}" in
-  -h | --help) help; exit 0 ;;
-  "" | -*) help; exit 1 ;;
-esac
-
 open=1 args=()
 for arg in "$@"; do
   if [[ $arg == --no-open ]]; then open=0; else args+=("$arg"); fi
 done
 set -- "${args[@]}"
+case "${1:-}" in
+  -h | --help) help; exit 0 ;;
+  "" | -*) help; exit 1 ;;
+esac
 
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
 if [[ -f $1/mix.exs ]]; then
