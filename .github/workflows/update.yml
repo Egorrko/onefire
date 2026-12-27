@@ -1,0 +1,97 @@
+# Once a week: raise every package of the starter, make an app of it, run all its checks and two phones.
+# Green: a pull request with the new versions. Red: an issue with the end of the log.
+# The first job runs fresh code of strangers, so it may only read; the second one writes, and runs none.
+name: update
+
+on:
+  schedule:
+    - cron: "37 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      result: ${{ steps.update.outputs.result }}
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          version-file: skills/ash-bootstrap/starter/mise.toml
+          version-type: strict
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: skills/ash-bootstrap/starter/mise.toml
+      - id: update
+        run: |
+          git config --global user.name onefire && git config --global user.email onefire@localhost
+          mkdir out
+          if bin/update-starter 2>&1 | tee out/log.txt; then
+            git diff --binary -- skills/ash-bootstrap/starter > out/update.patch
+            if [ -s out/update.patch ]; then echo result=green; else echo result=same; fi >> "$GITHUB_OUTPUT"
+          else
+            echo result=red >> "$GITHUB_OUTPUT"
+          fi
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: update
+          path: out
+
+  tell:
+    needs: prove
+    if: needs.prove.outputs.result == 'green' || needs.prove.outputs.result == 'red'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: update
+          path: out
+      - name: A pull request
+        if: needs.prove.outputs.result == 'green'
+        run: |
+          mv out "$RUNNER_TEMP/out"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c starter-update
+          git apply --index "$RUNNER_TEMP/out/update.patch"
+          git commit -qm "The starter on the newest versions of its packages"
+          git push -f origin starter-update
+          { echo 'Every package is as new as its range allows. An app made of it passed `bin/verify`, and two phones saw each other on `/dev/vue_demo`.'
+            echo; echo '```text'; git diff -U0 HEAD~ -- '*/mix.lock' | grep -oE '^[-+]  "[a-z_]+": \{:hex, :[a-z_]+, "[^"]+"' | sed -E 's/"([a-z_]+)": .*, "([^"]+)"/\1 \2/' || true
+            echo '```'; echo; echo 'The rest is npm, in `package-lock.json`.'; } > "$RUNNER_TEMP/body.md"
+          if [ "$(gh pr list --head starter-update --state open --json number --jq length)" = 0 ]; then
+            gh pr create --base main --head starter-update --title "The starter on the newest versions of its packages" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr edit starter-update --body-file "$RUNNER_TEMP/body.md"
+          fi
+      - name: An issue
+        if: needs.prove.outputs.result == 'red'
+        env:
+          TITLE: The starter does not pass on the newest versions
+        run: |
+          if [ "$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq length)" != 0 ]; then exit 0; fi
+          { echo '`bin/update-starter` repeats it on a computer. The end of its log:'
+            echo; echo '```text'; tail -n 60 out/log.txt; echo '```'; } > issue.md
+          gh issue create --title "$TITLE" --body-file issue.md

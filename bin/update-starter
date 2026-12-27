@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Raise every package of the starter as far as its version ranges allow, and prove it on an app.
+#
+#   bin/update-starter          exit 0: green, the new versions are in the starter, not committed
+#                               exit 1: red, the starter is as it was; the app stays, its path is printed
+#
+# Hex and npm, one step. A major version and the packages pinned to a commit (live_vue, ash_live_vue)
+# are raised by hand in mix.exs and package.json. The app is made by new-app, passes bin/verify, and two
+# phones see each other's work on /dev/vue_demo. .github/workflows/update.yml runs this every week.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+starter="$root/skills/ash-bootstrap/starter"
+work=$(mktemp -d)
+app="update_trial_$$"
+saved="$work/saved"
+mkdir "$saved"
+cp "$starter/mix.lock" "$starter/package-lock.json" "$saved/"
+
+echo "→ raise the versions"
+cp -a "$starter" "$work/starter"
+(
+  cd "$work/starter"
+  mix deps.get >"$work/raise.log" 2>&1
+  mix deps.update --all >>"$work/raise.log" 2>&1
+  npm update --package-lock-only --no-audit --no-fund >>"$work/raise.log" 2>&1
+) || { tail -n 30 "$work/raise.log"; exit 1; }
+if cmp -s "$work/starter/mix.lock" "$starter/mix.lock" && cmp -s "$work/starter/package-lock.json" "$starter/package-lock.json"; then
+  echo "nothing to raise"; exit 0
+fi
+cp "$work/starter/mix.lock" "$work/starter/package-lock.json" "$starter/"
+
+server=""
+finish() {
+  code=$?
+  [[ -z $server ]] || kill "$server" 2>/dev/null || true
+  if [[ $code != 0 ]]; then
+    cp "$saved/mix.lock" "$saved/package-lock.json" "$starter/"
+    echo "red: the starter is as it was, the app is $work/$app"
+  fi
+}
+trap finish EXIT
+
+"$root/skills/ash-bootstrap/bin/new-app" "$work/$app"
+cd "$work/$app"
+bin/verify
+
+echo "→ two phones"
+port=$(sed -n 's/.*"PORT", "\([0-9]*\)".*/\1/p' config/runtime.exs | head -1)
+mix phx.server >log/server.log 2>&1 &
+server=$!
+for _ in $(seq 1 60); do curl -sf -o /dev/null "localhost:$port/health" && break; sleep 1; done
+[[ -n ${CI:-} ]] && npx playwright install --with-deps chromium >log/playwright.log 2>&1
+bin/phones /dev/vue_demo "a fill 'New todo' 'Milk'" "a tap 'Add'" "b sees 'Milk'"
+kill "$server"; wait "$server" 2>/dev/null || true; server=""
+
+# precommit has written the usage rules of the new versions into the skills of the app
+rm -rf "$starter/.claude/skills" && cp -a .claude/skills "$starter/.claude/skills"
+
+mix ecto.drop --force --force-drop >/dev/null 2>&1 || true
+for part in "" 1 2 3; do MIX_ENV=test MIX_TEST_PARTITION=$part mix ecto.drop --force --force-drop >/dev/null 2>&1 || true; done
+cd "$root"
+rm -rf "$work"
+echo "green, raised:"
+git diff --stat -- skills/ash-bootstrap/starter
