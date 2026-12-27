@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue"
+import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { DialogClose } from "reka-ui"
 import { Button } from '@/components/ui/button'
@@ -20,7 +21,7 @@ const props = withDefaults(defineProps<{
     <slot />
     <DialogClose v-if="showCloseButton" as-child>
       <Button variant="outline">
-        Close
+        {{ t("close") }}
       </Button>
     </DialogClose>
   </div>

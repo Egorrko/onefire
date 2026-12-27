@@ -29,8 +29,8 @@ if config_env() == :dev do
     live_reload: [
       web_console_logger: true,
       patterns: [
-        # Gettext translations
-        ~r"priv/gettext/.*\.po$"E,
+        # the words
+        ~r"priv/i18n/.*\.json$"E,
         # Router, Controllers, LiveViews and LiveComponents
         ~r"lib/app_template_web/router\.ex$"E,
         ~r"lib/app_template_web/(controllers|live|components)/.*\.(ex|heex)$"E

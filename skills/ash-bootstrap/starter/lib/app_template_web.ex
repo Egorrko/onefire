@@ -43,8 +43,7 @@ defmodule AppTemplateWeb do
     quote do
       use Phoenix.Controller, formats: [:html, :json]
 
-      use Gettext, backend: AppTemplateWeb.Gettext
-
+      import AppTemplate.I18n, only: [t: 1, t: 2]
       import Plug.Conn
 
       unquote(verified_routes())
@@ -54,6 +53,8 @@ defmodule AppTemplateWeb do
   def live_view do
     quote do
       use Phoenix.LiveView
+
+      on_mount AppTemplateWeb.Lang
 
       unquote(html_helpers())
     end
@@ -82,8 +83,8 @@ defmodule AppTemplateWeb do
 
   defp html_helpers do
     quote do
-      # Translation
-      use Gettext, backend: AppTemplateWeb.Gettext
+      # the words in the language of the person: t("close"), t("demo.left", count: 5)
+      import AppTemplate.I18n, only: [t: 1, t: 2]
 
       # Vue components with the props/events contract checked against defineProps<T>()
       # and useLiveEvents<T>() (live_vue_contract); replaces use LiveVue and

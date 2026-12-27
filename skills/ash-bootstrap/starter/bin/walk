@@ -58,10 +58,12 @@ const own = (await answer.json()).filter(path => !SIGN_OUT.test(path))
 utimesSync("assets/css/app.css", new Date(), new Date())
 await new Promise(done => setTimeout(done, 500))
 
+// the browser asks for the default language of the app
+const locale = /default_lang: "([^"]+)"/.exec(readFileSync("config/config.exs", "utf8"))?.[1]
 const browser = await chromium.launch()
 const contexts = await Promise.all(SIZES.map(async ({ size, ...options }) => {
   const open = async () => {
-    const context = await browser.newContext({ ...options, reducedMotion: "reduce" })
+    const context = await browser.newContext({ ...options, locale, reducedMotion: "reduce" })
     // /dev/ui shows the samples in frames; here each is a page of its own
     await context.route(url => url.pathname === "/dev/ui", route =>
       route.request().frame().parentFrame() ? route.fulfill({ contentType: "text/html", body: "" }) : route.continue())

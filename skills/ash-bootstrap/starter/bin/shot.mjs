@@ -11,7 +11,7 @@
 import { readFileSync, existsSync } from "fs"
 import { chromium } from "../node_modules/playwright/index.mjs"
 
-const withValue = new Set(["--as", "--size", "--base", "--wait"])
+const withValue = new Set(["--as", "--size", "--base", "--wait", "--lang"])
 const flags = {}
 const positional = []
 const argv = process.argv.slice(2)
@@ -23,7 +23,7 @@ for (let i = 0; i < argv.length; i++) {
 const [path, out] = positional
 
 if (!path || !out) {
-  console.error("usage: node bin/shot.mjs <path> <out.png> [--as name] [--size WxH] [--base URL] [--wait ms] [--full]")
+  console.error("usage: node bin/shot.mjs <path> <out.png> [--as name] [--size WxH] [--base URL] [--wait ms] [--lang en] [--full]")
   process.exit(1)
 }
 
@@ -40,8 +40,11 @@ const url = flags["--as"]
   ? `${base}/dev/login/${encodeURIComponent(flags["--as"])}?return_to=${encodeURIComponent(path)}`
   : base + path
 
+// the browser asks for the default language of the app; another one: --lang en
+const locale = flags["--lang"] ?? /default_lang: "([^"]+)"/.exec(readFileSync("config/config.exs", "utf8"))?.[1]
+
 const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 })
+const page = await browser.newPage({ locale, viewport: { width, height }, deviceScaleFactor: 2 })
 const errors = []
 page.on("pageerror", e => errors.push(e.message))
 page.on("console", m => m.type() === "error" && errors.push(m.text()))

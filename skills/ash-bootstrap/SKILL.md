@@ -43,7 +43,7 @@ Fill `product/architecture.md`, Target dependencies from `ASH_FEATURES.md`: ever
 The project starts as a copy of `<skill-dir>/starter/`, a verified Phoenix + Ash + LiveVue project with every `INSTALLER_DEFECTS.md` workaround applied, the component layer, the whole quality harness, `/health`, `bin/shot.mjs`, `bin/verify` and a Dockerfile, at locked versions (`mix.lock`, `package-lock.json`). Its contents: `STARTER.md`.
 
 ```bash
-<skill-dir>/bin/new-app <target path from the metadata>
+<skill-dir>/bin/new-app <target path from the metadata> --lang <the language of the product: en, ru>
 ```
 
 It renames the app, generates secrets, picks free dev ports (printed; `PORT` and `VITE_PORT` override them), fetches deps (retrying through a local proxy when hex.pm is unreachable), creates the dev database, builds assets and makes the first commit. The first project of a starter version compiles the deps for dev and test (about four minutes) and keeps them, with `node_modules`, in a warm cache (`~/.cache/ash-bootstrap/<key>`, the key being the lock files and toolchain versions); every later one copies it and takes about ten seconds. `bin/verify` fills and uses the prod layer of the same cache the same way. The `CLAUDE.md` template lands at the root for B2, with `AGENTS.md` a symlink to it. `.rift.toml`, `.up.toml` and `mise.toml` serve rift, up and mise and are inert without them; `bin/copy` makes a `git worktree` a working copy with its own ports and databases. A failure prints the step and the tail of `log/new-app.log`. Record the command in `product/architecture.md`, Bootstrap command.

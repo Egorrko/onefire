@@ -12,5 +12,7 @@ export default defineConfig({
   test: {
     include: ["assets/**/*.test.ts"],
     environment: "jsdom",
+    // the page of a test carries the words, as root.html.heex does
+    setupFiles: ["assets/lib/i18n.setup.ts"],
   },
 });

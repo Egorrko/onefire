@@ -33,7 +33,8 @@ const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   // the "no connection" flash waits out a short drop instead of blinking
   disconnectedTimeout: 3000,
-  params: {_csrf_token: csrfToken},
+  // the LiveView speaks the language of this page
+  params: {_csrf_token: csrfToken, lang: document.documentElement.lang},
   hooks: {...colocatedHooks, ...getHooks(liveVueApp)},
 })
 

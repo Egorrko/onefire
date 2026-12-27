@@ -1,12 +1,13 @@
 defmodule AppTemplateWeb.CoreComponents do
   @moduledoc """
   The few phx.new building blocks the shell renders from HEEx: the flash notices, the
-  Heroicons, the show/hide JS commands and the error translation. Everything else is a Vue
+  Heroicons and the show/hide JS commands. Everything else is a Vue
   component (`assets/components/ui`, shadcn-vue); the classes here are Tailwind on the same
   tokens (`assets/css/app.css`).
   """
   use Phoenix.Component
-  use Gettext, backend: AppTemplateWeb.Gettext
+
+  import AppTemplate.I18n, only: [t: 1]
 
   alias Phoenix.LiveView.JS
 
@@ -60,7 +61,7 @@ defmodule AppTemplateWeb.CoreComponents do
         <button
           type="button"
           class="group touch-target relative self-start cursor-pointer"
-          aria-label={gettext("close")}
+          aria-label={t("close")}
         >
           <.icon name="hero-x-mark" class="size-5 opacity-40 group-hover:opacity-70" />
         </button>
@@ -117,33 +118,5 @@ defmodule AppTemplateWeb.CoreComponents do
         {"transition-all ease-in duration-200", "opacity-100 translate-y-0 sm:scale-100",
          "opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"}
     )
-  end
-
-  @doc """
-  Translates an error message using gettext.
-  """
-  def translate_error({msg, opts}) do
-    # When using gettext, we typically pass the strings we want
-    # to translate as a static argument:
-    #
-    #     # Translate the number of files with plural rules
-    #     dngettext("errors", "1 file", "%{count} files", count)
-    #
-    # However the error messages in our forms and APIs are generated
-    # dynamically, so we need to translate them by calling Gettext
-    # with our gettext backend as first argument. Translations are
-    # available in the errors.po file (as we use the "errors" domain).
-    if count = opts[:count] do
-      Gettext.dngettext(AppTemplateWeb.Gettext, "errors", msg, msg, count, opts)
-    else
-      Gettext.dgettext(AppTemplateWeb.Gettext, "errors", msg, opts)
-    end
-  end
-
-  @doc """
-  Translates the errors for a field from a keyword list of errors.
-  """
-  def translate_errors(errors, field) when is_list(errors) do
-    for {^field, {msg, opts}} <- errors, do: translate_error({msg, opts})
   end
 end

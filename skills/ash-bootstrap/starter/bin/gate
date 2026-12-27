@@ -22,8 +22,8 @@ const git = (...words) => execFileSync("git", words, { encoding: "utf8", stdio: 
 const has = branch => { try { return git("rev-parse", "--verify", branch).length > 0 } catch { return false } }
 const app = /app: :(\w+)/.exec(readFileSync("mix.exs", "utf8"))[1]
 
-const SERVER = /^(lib|dev|test|credo|priv\/(repo|resource_snapshots|gettext))\//
-const PAGE = /^assets\//
+const SERVER = /^(lib|dev|test|credo|priv\/(repo|resource_snapshots|i18n))\//
+const PAGE = /^(assets|priv\/i18n)\//
 /** What a compile of the server reads or writes on the page's side: props, events, the typed screens. */
 const CONTRACT = /^assets\/(vue|lib)\//
 const DOCS = /^(docs\/|[^/]*\.md$|LICENSE$|\.claude\/|\.agents\/|\.gitignore$)/

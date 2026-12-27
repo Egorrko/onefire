@@ -3,7 +3,7 @@
 //
 //   add-login <path/app_name> --registration open     anybody makes an account at /register
 //   add-login <path/app_name> --registration closed   only people whom the owner adds; no page, no route
-//   ... [--lang ru]   the words of the pages: en or ru; without it the lang of the root layout
+//   ... [--lang ru]   the words of the pages: en or ru; without it the default language of the app
 //
 // Who may register is the owner's decision, so there is no default: ask. Everything it adds is in
 // ../login (common, open, words, mix.lock); a line between [open] and [/open] is for that choice alone.
@@ -51,7 +51,9 @@ if (read("mix.exs").includes(":ash_authentication,") && existsSync(at(users))) {
 }
 
 const layout = `lib/${app}_web/components/layouts/root.html.heex`
-const lang = options["--lang"] ?? /<html lang="([^"]+)"/.exec(read(layout))?.[1] ?? "en"
+// a project made before priv/i18n says it in the root layout
+const fixed = /<html lang="([^"]+)"/.exec(read(layout))?.[1]
+const lang = options["--lang"] ?? /default_lang: "([^"]+)"/.exec(read("config/config.exs"))?.[1] ?? fixed ?? "en"
 const hasWords = existsSync(join(source, "words", `${lang}.ts`))
 
 /** The text of a file of ../login for this project: its names, and only the lines of the choice. */
@@ -133,7 +135,7 @@ const stack = "deploy/swarm/stack.yml"
 if (existsSync(at(stack))) edits.push([stack, / *POOL_SIZE: [^\n]*\n/, { after: `      # Traefik stands in front
       PROXY_HOPS: "\${PROXY_HOPS:-1}"
 ` }, "PROXY_HOPS"])
-if (options["--lang"]) edits.push([layout, /<html lang="[^"]*"/, { instead: `<html lang="${lang}"` }, `<html lang="${lang}"`])
+if (options["--lang"] && fixed) edits.push([layout, /<html lang="[^"]*"/, { instead: `<html lang="${lang}"` }, `<html lang="${lang}"`])
 
 const changed = new Map()
 const lost = []

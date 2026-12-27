@@ -4,6 +4,8 @@ defmodule AppTemplateWeb.ErrorHTMLTest do
   # Bring render_to_string/4 for testing custom views
   import Phoenix.Template, only: [render_to_string: 4]
 
+  setup do: {:ok, lang: AppTemplate.I18n.put("en")}
+
   test "renders 404.html" do
     assert render_to_string(AppTemplateWeb.ErrorHTML, "404", "html", []) == "Not Found"
   end

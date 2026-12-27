@@ -1,5 +1,7 @@
 import { h, type Component } from "vue"
 import { createLiveVue, findComponent, type LiveHook, type ComponentMap } from "live_vue"
+import { t } from "@/lib/i18n"
+import { setWords } from "@/lib/screens/screen"
 
 // needed to make $live available in the Vue component
 declare module "vue" {
@@ -7,6 +9,9 @@ declare module "vue" {
     $live: LiveHook
   }
 }
+
+// what a screen says when the server has not answered in words
+setWords({ offline: t("act.offline"), lost: t("act.lost"), refused: t("act.not_done") })
 
 export default createLiveVue({
   // name will be passed as-is in v-component of the .vue HEEX component

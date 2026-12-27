@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-look={look(@conn)} data-theme={preview(@conn, "theme", nil)}>
+<html
+  lang={AppTemplate.I18n.lang()}
+  data-look={look(@conn)}
+  data-theme={preview(@conn, "theme", nil)}
+>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -14,6 +18,10 @@
       to_url={&asset_url(@conn, &1)}
       nonce={@conn.assigns[:csp_nonce]}
     />
+    <%!-- the words of this language for assets/lib/i18n.ts --%>
+    <script id="words" type="application/json" nonce={@conn.assigns[:csp_nonce]}>
+      <%= {:safe, AppTemplate.I18n.json()} %>
+    </script>
     <script nonce={@conn.assigns[:csp_nonce]}>
       (() => {
         const systemTheme = () => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";

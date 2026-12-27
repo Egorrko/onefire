@@ -25,6 +25,8 @@ defmodule AppTemplateWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+    # the person chooses a language
+    get "/lang/:lang", Lang, :choose
   end
 
   # Other scopes may use custom stacks.

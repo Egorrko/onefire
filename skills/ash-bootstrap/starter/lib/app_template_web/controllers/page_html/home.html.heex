@@ -8,12 +8,15 @@
   </h1>
 
   <p class="text-3xl font-semibold tracking-tight text-balance">
-    Phoenix LiveView with Vue components, on Ash.
+    {t("home.title")}
   </p>
   <p class="leading-7 wrap-break-word text-muted-foreground">
-    A LiveView renders <code class="text-sm text-foreground">assets/vue/VueDemo.vue</code>
-    from <code class="text-sm text-foreground">lib/app_template_web/live/vue_demo_live.ex</code>.
-    The UI primitives are shadcn-vue in <code class="text-sm text-foreground">assets/components/ui</code>.
+    {t("home.about",
+      live: "lib/app_template_web/live/vue_demo_live.ex",
+      vue: "assets/vue/VueDemo.vue",
+      parts: "assets/components/ui",
+      words: "priv/i18n"
+    )}
   </p>
 
   <a
@@ -21,6 +24,6 @@
     href="/dev/vue_demo"
     class="inline-flex h-control w-fit items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs hover:bg-primary/90"
   >
-    Vue Demo
+    {t("home.demo")}
   </a>
 </main>

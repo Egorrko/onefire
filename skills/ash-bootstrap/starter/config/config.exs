@@ -118,8 +118,16 @@ config :phoenix, :json_library, Jason
 # The look of the project: a file of assets/css/looks (docs/ui.md). In dev `?look=<name>` tries another.
 config :app_template, look: "workbench"
 
+# The language of whoever has chosen none and whose browser asks for none that priv/i18n has
+config :app_template, default_lang: "en"
+
 # screens whose events are Ash actions (use AshLiveVue)
-config :ash_live_vue, pubsub: AppTemplate.PubSub, repo: AppTemplate.Repo
+config :ash_live_vue,
+  pubsub: AppTemplate.PubSub,
+  repo: AppTemplate.Repo,
+  # what it refuses with, and its tasks, in the language of the person
+  error: {AppTemplateWeb.Refusal, :words},
+  carry: {AppTemplate.I18n, :carry}
 
 config :live_vue_contract,
   vue_root: ["assets/vue", "lib/app_template_web"],
