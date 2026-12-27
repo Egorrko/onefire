@@ -1,0 +1,247 @@
+#!/usr/bin/env node
+// bin/phones: two people on two phones, driven by short words. One presses, the other sees it.
+//
+//   bin/phones /orders "a fill 'Name' 'Ann'" "a tap 'Save'" "b sees 'Ann'" "a reload" "a sees 'Ann'"
+//   bin/phones / "a tap 'Create'" "b follows a" "b shot out.png"
+//
+// a and b are separate browsers of 390x844 with touch, both opened on the path; another letter opens
+// one more. A step is one argument, a text of several words in quotes inside it:
+//
+//   a open /path             a goes to another page
+//   b follows a              b opens the page that a has come to
+//   a fill 'label' 'text'    write into a field
+//   a tap 'text'             press what has this name, label or text
+//   a sees 'text'            it is on the screen, also as a part of a longer text
+//   a gone 'text'            it is not there any more
+//   a reload
+//   a shot out.png
+//
+//   --as a=alice,b=bob       signed in through /dev/login/:name
+//   --lang ru                the language of the browsers
+//   --base http://localhost:4001
+//
+// An exact match goes before a partial one. A step waits up to 5 s; the first that fails ends the run
+// with what is on that phone and a screenshot. Exit 1: a step failed. Exit 2: nothing was run.
+import { readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { chromium } from "playwright"
+
+const WAIT = 5_000
+/** A page may be built by Vite for the first time. */
+const OPEN = 15_000
+/** How long an exact match may come before a partial one is taken. */
+const EXACT_FIRST = 500
+/** How many words follow each verb. */
+const VERBS = { open: 1, follows: 1, fill: 2, tap: 1, sees: 1, gone: 1, reload: 0, shot: 1 }
+const PRESSED = ["button", "link", "checkbox", "radio", "switch", "tab", "menuitem", "option"]
+const FIELD = "input, textarea, select, [contenteditable=true]"
+/** The dev server's own helpers, not the project's errors; the last two are the websocket of Vite. */
+const NOISE = /tidewave|live_debugger|live_reload|\[vite\]|favicon|WebSocket connection to '[^']*\/\?token=|WebSocket closed without opened/i
+
+const flags = { "--as": "", "--lang": null, "--base": null }
+const words = []
+for (let args = process.argv.slice(2); args.length > 0; ) {
+  const word = args.shift()
+  if (word in flags && args.length > 0) flags[word] = args.shift()
+  else if (word.startsWith("--")) stop(`${word}: there are --as a=name,b=name, --lang and --base, each with a value`)
+  else words.push(word)
+}
+if (words.length === 0) {
+  const lines = readFileSync(import.meta.filename, "utf8").split("\n").slice(1)
+  stop(lines.slice(0, lines.findIndex(line => !line.startsWith("//"))).map(line => line.slice(3)).join("\n"))
+}
+try { process.loadEnvFile(join(import.meta.dirname, "../.env")) } catch { /* the main checkout has no .env */ }
+const base = flags["--base"] ?? process.env.BASE ?? `http://localhost:${process.env.PORT ?? "4000"}`
+
+const [start, ...rest] = words
+if (!/^(\/|https?:)/.test(start)) stop(`The first word is the path to open, such as /orders, not ${start}`)
+const steps = rest.map(read)
+const names = Object.fromEntries(flags["--as"].split(",").filter(Boolean).map(pair => pair.split("=")))
+for (const [who, name] of Object.entries(names)) if (!/^[a-z]$/.test(who) || !name) stop("--as takes a=alice,b=bob")
+if (!(await fetch(base, { redirect: "manual" }).catch(() => null))) stop(`No server at ${base}. Start it: mix phx.server (a copy, on its own ports: set -a; . ./.env; set +a; mix phx.server)`)
+
+const started = Date.now()
+const browser = await chromium.launch()
+const errors = new Set()
+const phones = {}
+const letters = new Set(["a", "b", ...Object.keys(names), ...steps.flatMap(({ who, verb, args }) => (verb === "follows" ? [who, args[0]] : [who]))])
+await Promise.all([...letters].map(async who => { phones[who] = await phone(who) }))
+
+const opened = await Promise.all([...letters].sort().map(async who => {
+  const path = names[who] ? `/dev/login/${encodeURIComponent(names[who])}?return_to=${encodeURIComponent(start)}` : start
+  return { who, text: `${who} open ${start}${names[who] ? ` as ${names[who]}` : ""}`, wrong: await outcome(() => open(phones[who], path)) }
+}))
+let failed = false
+for (const one of opened) failed = (await told(one)) || failed
+for (const { who, verb, args, text } of failed ? [] : steps) {
+  let note
+  const wrong = await outcome(async () => { note = await act(phones[who], verb, args) })
+  failed = await told({ who, text, note, wrong })
+  if (failed) break
+}
+await browser.close()
+for (const error of errors) console.log(`console error: ${error}`)
+console.log(`${failed ? "failed" : "passed"}, ${((Date.now() - started) / 1000).toFixed(1)} s`)
+process.exit(failed ? 1 : 0)
+
+function stop(why) {
+  console.error(why)
+  process.exit(2)
+}
+
+/** "a fill 'Name' 'Ann'" as { who, verb, args }. */
+function read(text) {
+  const [who, verb, ...args] = [...text.matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)].map(([, one, two, bare]) => one ?? two ?? bare)
+  if (!/^[a-z]$/.test(who ?? "")) stop(`${text}: a step begins with the letter of a phone, a or b`)
+  if (!Object.hasOwn(VERBS, verb ?? "")) stop(`${text}: the words are ${Object.keys(VERBS).join(", ")}`)
+  if (args.length !== VERBS[verb] || args.includes("")) stop(`${text}: ${verb} takes ${VERBS[verb]} after it, a text of several words in quotes`)
+  if (verb === "follows" && (!/^[a-z]$/.test(args[0]) || args[0] === who)) stop(`${text}: follows takes the letter of another phone`)
+  return { who, verb, args, text }
+}
+
+async function phone(who) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce",
+    ...(flags["--lang"] && { locale: flags["--lang"] }),
+  })
+  const page = await context.newPage()
+  const heard = (error, url = "") => NOISE.test(error + url) || errors.add(`${who}: ${error.split("\n")[0]}`)
+  page.on("pageerror", error => heard(String(error)))
+  page.on("console", message => message.type() === "error" && heard(message.text(), message.location().url))
+  // the tap that asked "Are you sure?" meant it
+  page.on("dialog", dialog => dialog.accept())
+  // dev toolbars sit over the page and catch taps
+  page.on("domcontentloaded", () => page.addStyleTag({ content: "#tidewave-toolbar, #live-debugger-debug-button { display: none !important }" }).catch(() => null))
+  return page
+}
+
+/** Null when it went well, else what went wrong. */
+async function outcome(run) {
+  try {
+    await run()
+    return null
+  } catch (error) {
+    return error.message.split("\n")[0]
+  }
+}
+
+/** The line of a step; under a failed one, what is on that phone. True when it failed. */
+async function told({ who, text, note, wrong }) {
+  console.log(`${wrong ? "FAIL" : "ok  "}  ${text.replaceAll("\n", "\\n")}${wrong ? `: ${wrong}` : note ? `  (${note})` : ""}`)
+  if (!wrong) return false
+  const page = phones[who]
+  const picture = join(tmpdir(), `phones-${process.pid}-${who}.png`)
+  console.log(`\nOn the phone ${who}, ${page.url()}:`)
+  for (const [kind, all] of Object.entries(await page.evaluate(onScreen, FIELD).catch(() => ({})))) {
+    if (all.length > 0) console.log(`  ${kind}: ${all.slice(0, 40).join(" | ")}${all.length > 40 ? ` | and ${all.length - 40} more` : ""}`)
+  }
+  await page.screenshot({ path: picture }).then(() => console.log(`  screenshot: ${picture}\n`), () => null)
+  return true
+}
+
+/** One step; what it returns is a note for its line. */
+async function act(page, verb, args) {
+  const [text] = args
+  if (verb === "open") return await open(page, text)
+  if (verb === "reload") {
+    await page.reload({ timeout: OPEN })
+    return await ready(page)
+  }
+  if (verb === "shot") return void (await page.screenshot({ path: text, animations: "disabled" }))
+  if (verb === "follows") {
+    // a tap may still be on its way to the page
+    if (!(await until(() => phones[text].url() !== page.url()))) throw new Error(`${text} is on the same page`)
+    return await open(page, phones[text].url())
+  }
+  if (verb === "sees") {
+    if (!(await until(() => first(named(page, text, false))))) throw new Error(`not on the screen in ${WAIT / 1000} s`)
+    return
+  }
+  if (verb === "gone") {
+    if (!(await until(async () => (await page.evaluate(isReady)) && !(await first(named(page, text, false)))))) throw new Error(`still on the screen after ${WAIT / 1000} s`)
+    return
+  }
+
+  const began = Date.now()
+  const look = verb === "fill" ? fields : named
+  const found = await until(async () =>
+    (await first(look(page, text, true))) ?? (Date.now() - began > EXACT_FIRST ? await first(look(page, text, false)) : null))
+  if (!found) throw new Error(`no ${verb === "fill" ? "field" : "text or button"} of this name in ${WAIT / 1000} s`)
+  const { element, count, exact } = found
+  const name = exact ? "" : await element.evaluate(el => (el.getAttribute("aria-label") ?? (el.innerText || el.placeholder || "")).trim().replace(/\s+/g, " "))
+  const timeout = Math.max(1000, began + WAIT - Date.now())
+  try {
+    if (verb === "fill") await element.fill(args[1], { timeout })
+    else await element.tap({ timeout })
+  } catch (error) {
+    const cover = /(<[^\n]+) intercepts pointer events/.exec(error.message)?.[1]
+    if (cover) throw new Error(`it is there, but covered by ${cover}`)
+    if (await element.isDisabled({ timeout: 500 }).catch(() => false)) throw new Error("it is there, but disabled")
+    throw error
+  }
+  return [name && `"${name}"`, count > 1 && `the first of ${count}`].filter(Boolean).join(", ")
+}
+
+async function open(page, path) {
+  const response = await page.goto(new URL(path, base).href, { timeout: OPEN })
+  if (response && response.status() >= 400) throw new Error(`${new URL(response.url()).pathname} answers ${response.status()}`)
+  await ready(page)
+}
+
+async function ready(page) {
+  await page.waitForFunction(isReady, null, { timeout: OPEN }).catch(() => {
+    throw new Error(`the page is not drawn in ${OPEN / 1000} s: its LiveView did not connect or a Vue component did not mount`)
+  })
+}
+
+/** In the page: the LiveView is connected and every Vue component has drawn itself. */
+function isReady() {
+  const live = document.querySelector("[data-phx-main]")
+  return (!live || live.classList.contains("phx-connected")) && [...document.querySelectorAll("[data-name][data-ssr]")].every(root => root.childNodes.length > 0)
+}
+
+/** Asks again until it has an answer or the time is over. */
+async function until(ask) {
+  for (const end = Date.now() + WAIT; Date.now() < end; await new Promise(done => setTimeout(done, 50))) {
+    // a page that is just being left does not answer
+    const answer = await Promise.resolve().then(ask).catch(() => null)
+    if (answer) return answer
+  }
+  return null
+}
+
+/** The places to look in, the better first: what is pressed, a field, any text. */
+function named(page, name, exact) {
+  const pressed = PRESSED.map(role => page.getByRole(role, { name, exact })).reduce((all, one) => all.or(one))
+  return [pressed, page.getByLabel(name, { exact }).and(page.locator(FIELD)), page.getByText(name, { exact })].map(place => ({ place, exact }))
+}
+
+function fields(page, name, exact) {
+  return [page.getByLabel(name, { exact }), page.getByPlaceholder(name, { exact })].map(place => ({ place: place.and(page.locator(FIELD)), exact }))
+}
+
+async function first(places) {
+  for (const { place, exact } of places) {
+    const seen = place.filter({ visible: true })
+    const count = await seen.count()
+    if (count > 0) return { element: seen.first(), count, exact }
+  }
+  return null
+}
+
+/** In the page: what a person could name on it. Behind an open dialog nothing can be pressed. */
+function onScreen(field) {
+  const seen = el => el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+  const all = selector => [...document.querySelectorAll(selector)].filter(el => seen(el) && !el.closest("[aria-hidden=true]"))
+  const line = text => text.trim().replace(/\s+/g, " ").slice(0, 80)
+  const lines = el => [...new Set((el?.innerText ?? "").split("\n").map(line).filter(Boolean))]
+  const off = el => (el.disabled ? " (disabled)" : "")
+  const dialog = lines(all("[role=dialog], [role=alertdialog], dialog[open]").at(-1))
+  return {
+    "dialog in front": dialog,
+    texts: lines(document.body).filter(text => !dialog.includes(text)),
+    buttons: all("button, a[href], [role=button]").map(el => `"${line(el.getAttribute("aria-label") ?? el.innerText)}"${off(el)}`),
+    fields: all(field).map(el => `"${line(el.getAttribute("aria-label") ?? el.labels?.[0]?.innerText ?? el.placeholder ?? "")}" = "${line(el.value ?? el.innerText)}"${off(el)}`),
+  }
+}
