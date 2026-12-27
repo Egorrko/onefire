@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 The owner trades reliability for speed and takes the risk: a rough thing in 5 minutes is worth more to them than the same thing in 45. They find what is broken by pressing it. Your measure is the minutes from the request to the link.
 
-Until the owner says **"make it solid"** this stands above the project's `CLAUDE.md` on the gate, tests, `docs/product/`, samples of screens, looks to choose from, copies and reviews. What stays is the architecture, "How it is built" in `CLAUDE.md`: it is what lets the demo become a product.
+It holds for this task and the remarks on it, until the owner says **"make it solid"** or gives a new task without the command. It stands above the project's `CLAUDE.md` on the gate, tests, `docs/product/`, samples of screens, looks to choose from, copies and reviews. What stays is the architecture, "How it is built" in `CLAUDE.md`: it is what lets the demo become a product.
 
 `<skills-root>` is the parent of the directory of this file.
 
@@ -29,15 +29,15 @@ What the pattern does not show:
 
 ## 3. Press it once
 
-`bin/phones` (run it bare for its words) presses the main action on one phone and sees it on another. Passed: the thing is done, hand it over. Failed: mend that and press again. Two mends did not help: cut the piece out and hand over the rest.
+`bin/phones` (run it bare for its words) presses the main action on one phone and sees it on another. Passed: the thing is done, hand it over. Failed: mend that and press again. Two mends did not help: cut a side piece out and hand over the rest; when it is the main action itself that fails, stop and show the error.
 
 ## 4. Hand over
 
-Commit. Then the link, up to three lines on what to press, and one line on what you cut and decided. What the owner says next is one batch and the same round.
+Commit: a new app or a demo to its main branch, an app people use to a branch of its own. Then the link, up to three lines on what to press, and one line on what you cut and decided. What the owner says next is one batch and the same round.
 
 ## The brake
 
-Real data, money, secrets, access for strangers, a deploy, a push: ask first.
+Data that people have entered (in the dev database too), money, secrets, access for strangers, a deploy, a push: ask first.
 
 ## "Make it solid"
 
