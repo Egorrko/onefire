@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# deploy/native/deploy: puts the current code into the service of this machine, app_template.service. The
+# first run also makes its env file, with a fresh secret, and its database. The build goes on beside the
+# running service, which is away only for the restart; one that does not answer /health gives way to
+# the release before it. Migrations are not taken back. The config edits come first: NATIVE_RUNTIME.md of ash-bootstrap.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+app=app_template
+home="$HOME/.local/share/$app"
+env="$HOME/.config/$app/env"
+unit="$HOME/.config/systemd/user/$app.service"
+
+first=0
+if [[ ! -f $env ]]; then
+  first=1
+  mkdir -p "$(dirname "$env")"
+  (umask 077; sed "s|^SECRET_KEY_BASE=.*|SECRET_KEY_BASE=$(head -c 48 /dev/urandom | base64 -w0)|" .env.example >"$env")
+  echo "made $env: look at PORT and PHX_HOST"
+fi
+set -a; . "$env"; set +a
+if ! systemctl --user is-active -q "$app" && (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
+  echo "port $PORT is taken by something else: change PORT in $env"; exit 1
+fi
+
+export MIX_ENV=prod
+mix assets.deploy
+mix release --overwrite
+[[ $first == 0 ]] || mix ecto.create
+
+mkdir -p "$home" "$(dirname "$unit")"
+rm -rf "$home/next"
+cp -r "_build/prod/rel/$app" "$home/next"
+"$home/next/bin/migrate"
+cp "deploy/native/$app.service" "$unit"
+systemctl --user daemon-reload
+
+swap() { # the release in $1 goes to work
+  systemctl --user stop "$app" || true
+  rm -rf "$home/release.old"
+  [[ ! -d $home/release ]] || mv "$home/release" "$home/release.old"
+  mv "$1" "$home/release"
+  systemctl --user enable -q "$app"
+  systemctl --user start "$app" || true
+  for _ in $(seq 1 60); do
+    curl -fs -o /dev/null "http://127.0.0.1:$PORT/health" && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+if swap "$home/next"; then echo "works on http://127.0.0.1:$PORT"; exit 0; fi
+journalctl --user -u "$app" -n 40 --no-pager
+if [[ -d $home/release.old ]]; then
+  mv "$home/release.old" "$home/before"
+  if swap "$home/before"; then echo "the new release does not answer; the one before it works again"; else echo "neither release answers"; fi
+fi
+exit 1

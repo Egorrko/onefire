@@ -1,17 +1,7 @@
 # systemd --user unit for the app_template release: the native runtime profile
 # (ash-bootstrap NATIVE_RUNTIME.md). Delete deploy/native/ when the app runs in Swarm.
 #
-# Install:
-#   MIX_ENV=prod mix assets.deploy && MIX_ENV=prod mix release --overwrite
-#   rm -rf ~/.local/share/app_template/release && mkdir -p ~/.local/share/app_template
-#   cp -r _build/prod/rel/app_template ~/.local/share/app_template/release
-#   mkdir -p ~/.config/app_template ~/.config/systemd/user
-#   cp .env.example ~/.config/app_template/env      # then fill SECRET_KEY_BASE
-#   createdb -h 127.0.0.1 -U postgres app_template
-#   set -a; . ~/.config/app_template/env; set +a; ~/.local/share/app_template/release/bin/migrate
-#   cp deploy/native/app_template.service ~/.config/systemd/user/
-#   systemctl --user daemon-reload && systemctl --user enable --now app_template
-#   curl http://127.0.0.1:$PORT/health
+# Install and update: deploy/native/deploy
 [Unit]
 Description=app_template
 # A desktop-session app (notify-send, the user's D-Bus) uses graphical-session.target

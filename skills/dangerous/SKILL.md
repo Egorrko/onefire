@@ -29,7 +29,9 @@ Decide what is unclear yourself, the simplest way, and name it at the end. Read 
 
 A question about Ash or Phoenix that these leave open: `.claude/skills/ash-framework/SKILL.md` and `phoenix-framework/SKILL.md` list a file per topic, take the one you need.
 
-Then write everything in one go: the resource, the screen, the component, the route, `mix ash.codegen <name>`, `mix ash.migrate`.
+Then write everything yourself, in this session and in one go: the resource, the screen, the component, the route, `mix ash.codegen <name>`, `mix ash.migrate`.
+
+An older app has its own ways: what its `CLAUDE.md` and the neighbour code say goes before this file, words in the code among them. No `bin/phones` there: copy it from `<skills-root>/ash-bootstrap/starter/bin/phones` and give it `--base http://localhost:<port>`.
 
 What the pattern does not show:
 
@@ -45,6 +47,10 @@ What the pattern does not show:
 ## 4. Hand over
 
 Commit: a new app or a demo to its main branch, an app people use to a branch of its own. Then the link, up to three lines on what to press, and one line on what you cut and decided. What the owner says next is one batch and the same round.
+
+## "Let it run all the time"
+
+The owner wants it as a service of this machine: `<skills-root>/ash-bootstrap/references/NATIVE_RUNTIME.md`, then `deploy/native/deploy`. Without a sign-in it listens on loopback alone.
 
 ## The brake
 

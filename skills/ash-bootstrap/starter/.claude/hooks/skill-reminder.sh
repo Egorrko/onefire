@@ -20,5 +20,5 @@ case "$path" in
   *) exit 0 ;;
 esac
 
-printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"Editing %s: the skill for this file is \\"%s\\". If it is not loaded in this session yet, call it with the Skill tool before the edit and follow its rules."}}\n' \
+printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"Editing %s: the skill for this file is \\"%s\\". If this session has neither loaded it nor read its files by path, call it with the Skill tool before the edit and follow its rules."}}\n' \
   "$path" "$skill"

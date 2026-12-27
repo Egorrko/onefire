@@ -31,7 +31,20 @@ devices reach as `http://<host-ip>:<port>/`:
 - Check the chosen port is free on the owner's machine (`ss -ltnp`) and record
   the taken ones in the analysis metadata.
 
+## Loopback, with a proxy in front
+
+The page has no sign-in, or `tailscale serve` or another proxy of this machine brings the https:
+
+- `config/runtime.exs`: `ip: {127, 0, 0, 1}`.
+- `config/prod.exs`: remove `force_ssl`, applications of this machine come by plain http;
+  `check_origin` lists the names the page is opened by, such as `["//localhost", "//127.0.0.1", "//<name>.ts.net"]`.
+  Not `:conn`: the proxy ends the https, and the scheme would not match.
+- `.sobelow-conf`: `Config.HTTPS`, as above.
+
 ## The unit
+
+`deploy/native/deploy` installs and updates it; run it when the owner has asked for the service.
+
 
 - `Environment=PHX_SERVER=true`: without it the release starts with no HTTP
   listener.

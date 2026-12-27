@@ -11,6 +11,8 @@
 //   b follows a              b opens the page that a has come to
 //   a fill 'label' 'text'    write into a field
 //   a tap 'text'             press what has this name, label or text
+//   a file 'text' photo.png  press what has this name and choose the file in the window it opens
+//   a wait 3                 seconds, while something records or plays
 //   a sees 'text'            it is on the screen, also as a part of a longer text
 //   a gone 'text'            it is not there any more
 //   a reload
@@ -18,13 +20,14 @@
 //
 //   --as a=alice,b=bob       signed in through /dev/login/:name
 //   --lang ru                the language of the browsers
+//   --mic voice.wav          what their microphones hear, from its beginning and again; the page may listen
 //   --base http://localhost:4001
 //
 // An exact match goes before a partial one. A step waits up to 5 s; the first that fails ends the run
 // with what is on that phone and a screenshot. Exit 1: a step failed. Exit 2: nothing was run.
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { chromium } from "playwright"
 
 const WAIT = 5_000
@@ -33,18 +36,18 @@ const OPEN = 15_000
 /** How long an exact match may come before a partial one is taken. */
 const EXACT_FIRST = 500
 /** How many words follow each verb. */
-const VERBS = { open: 1, follows: 1, fill: 2, tap: 1, sees: 1, gone: 1, reload: 0, shot: 1 }
+const VERBS = { open: 1, follows: 1, fill: 2, tap: 1, file: 2, wait: 1, sees: 1, gone: 1, reload: 0, shot: 1 }
 const PRESSED = ["button", "link", "checkbox", "radio", "switch", "tab", "menuitem", "option"]
 const FIELD = "input, textarea, select, [contenteditable=true]"
 /** The dev server's own helpers, not the project's errors; the last two are the websocket of Vite. */
 const NOISE = /tidewave|live_debugger|live_reload|\[vite\]|favicon|WebSocket connection to '[^']*\/\?token=|WebSocket closed without opened/i
 
-const flags = { "--as": "", "--lang": null, "--base": null }
+const flags = { "--as": "", "--lang": null, "--base": null, "--mic": null }
 const words = []
 for (let args = process.argv.slice(2); args.length > 0; ) {
   const word = args.shift()
   if (word in flags && args.length > 0) flags[word] = args.shift()
-  else if (word.startsWith("--")) stop(`${word}: there are --as a=name,b=name, --lang and --base, each with a value`)
+  else if (word.startsWith("--")) stop(`${word}: there are --as a=name,b=name, --lang, --mic and --base, each with a value`)
   else words.push(word)
 }
 if (words.length === 0) {
@@ -62,7 +65,10 @@ for (const [who, name] of Object.entries(names)) if (!/^[a-z]$/.test(who) || !na
 if (!(await fetch(base, { redirect: "manual" }).catch(() => null))) stop(`No server at ${base}. Start it: mix phx.server (a copy, on its own ports: set -a; . ./.env; set +a; mix phx.server)`)
 
 const started = Date.now()
-const browser = await chromium.launch()
+if (flags["--mic"] && !existsSync(flags["--mic"])) stop(`--mic: no file ${flags["--mic"]}`)
+const browser = await chromium.launch({
+  args: flags["--mic"] ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${resolve(flags["--mic"])}`] : [],
+})
 const errors = new Set()
 const phones = {}
 const letters = new Set(["a", "b", ...Object.keys(names), ...steps.flatMap(({ who, verb, args }) => (verb === "follows" ? [who, args[0]] : [who]))])
@@ -97,6 +103,8 @@ function read(text) {
   if (!Object.hasOwn(VERBS, verb ?? "")) stop(`${text}: the words are ${Object.keys(VERBS).join(", ")}`)
   if (args.length !== VERBS[verb] || args.includes("")) stop(`${text}: ${verb} takes ${VERBS[verb]} after it, a text of several words in quotes`)
   if (verb === "follows" && (!/^[a-z]$/.test(args[0]) || args[0] === who)) stop(`${text}: follows takes the letter of another phone`)
+  if (verb === "file" && !existsSync(args[1])) stop(`${text}: no file ${args[1]}`)
+  if (verb === "wait" && !(Number(args[0]) > 0)) stop(`${text}: wait takes seconds`)
   return { who, verb, args, text }
 }
 
@@ -104,6 +112,7 @@ async function phone(who) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce",
     ...(flags["--lang"] && { locale: flags["--lang"] }),
+    ...(flags["--mic"] && { permissions: ["microphone"] }),
   })
   const page = await context.newPage()
   const heard = (error, url = "") => NOISE.test(error + url) || errors.add(`${who}: ${error.split("\n")[0]}`)
@@ -148,6 +157,7 @@ async function act(page, verb, args) {
     await page.reload({ timeout: OPEN })
     return await ready(page)
   }
+  if (verb === "wait") return await new Promise(done => setTimeout(done, Number(text) * 1000))
   if (verb === "shot") return void (await page.screenshot({ path: text, animations: "disabled" }))
   if (verb === "follows") {
     // a tap may still be on its way to the page
@@ -173,6 +183,10 @@ async function act(page, verb, args) {
   const timeout = Math.max(1000, began + WAIT - Date.now())
   try {
     if (verb === "fill") await element.fill(args[1], { timeout })
+    else if (verb === "file") {
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout }), element.tap({ timeout })])
+      await chooser.setFiles(args[1])
+    }
     else await element.tap({ timeout })
   } catch (error) {
     const cover = /(<[^\n]+) intercepts pointer events/.exec(error.message)?.[1]

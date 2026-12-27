@@ -52,7 +52,7 @@ Updated on 2026-12-27 (0.5.0): words by language in place of gettext, `bin/phone
 
 Updated on 2026-12-27 (0.5.2): every package at the newest version its range allows. From here `bin/update-starter` does it every week (`.github/workflows/update.yml`), proves it on an app and opens a pull request.
 
-Updated on 2026-12-27 (0.6.0): `bin/gate --form` at every commit (`.githooks/pre-commit`): the parts keep apart, in a rough demo too. Folders of `assets/vue` use each other one way only.
+Updated on 2026-12-27 (0.6.0): `bin/gate --form` at every commit (`.githooks/pre-commit`): the parts keep apart, in a rough demo too. Folders of `assets/vue` use each other one way only. `deploy/native/deploy` puts the app into a systemd service; `bin/phones` chooses files and speaks into the microphone.
 
 ## Warm cache
 
