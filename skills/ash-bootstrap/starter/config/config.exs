@@ -121,6 +121,10 @@ config :app_template, look: "workbench"
 # The language of whoever has chosen none and whose browser asks for none that priv/i18n has
 config :app_template, default_lang: "en"
 
+# The languages the app speaks: every file of priv/i18n, or a list. A demo in one language names it alone
+# (new-app --one-lang) and nobody is shown another; with :all again the test names the words it lacks.
+config :app_template, langs: :all
+
 # screens whose events are Ash actions (use AshLiveVue)
 config :ash_live_vue,
   pubsub: AppTemplate.PubSub,

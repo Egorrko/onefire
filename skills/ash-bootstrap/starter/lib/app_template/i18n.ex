@@ -13,12 +13,19 @@ defmodule AppTemplate.I18n do
   one, `config :app_template, :default_lang`.
   """
 
+  # :all, or a list of those the app speaks
+  @spoken Application.compile_env(:app_template, :langs, :all)
+
   @glob Path.expand("../../priv/i18n/*.json", __DIR__)
   @files Path.wildcard(@glob)
   for file <- @files, do: @external_resource(file)
 
-  @langs Enum.map(@files, &Path.basename(&1, ".json"))
-  @words Map.new(@files, &{Path.basename(&1, ".json"), &1 |> File.read!() |> Jason.decode!()})
+  @words for file <- @files,
+             lang = Path.basename(file, ".json"),
+             @spoken == :all or lang in @spoken,
+             into: %{},
+             do: {lang, file |> File.read!() |> Jason.decode!()}
+  @langs Map.keys(@words)
   @json Map.new(@words, fn {lang, words} -> {lang, Jason.encode!(words, escape: :html_safe)} end)
 
   # The form of a number comes from the same Intl.PluralRules as in the browser, asked once, when

@@ -15,7 +15,7 @@ It holds for this task and the remarks on it, until the owner says **"make it so
 
 ## 1. A place
 
-In an Onefire project: work where you are. Elsewhere: `<skills-root>/ash-bootstrap/bin/new-app <path/app_name>`, about 20 seconds, the first one on a machine a few minutes. Name it yourself. In its `CLAUDE.md` fill the first line and delete the template comment and the other `<...>` fields; set `look: "playground"` in `config/config.exs`. Start the server and leave it running.
+In an Onefire project: work where you are. Elsewhere: `<skills-root>/ash-bootstrap/bin/new-app <path/app_name> --lang <en|ru> --one-lang`, in the language the owner speaks, about 20 seconds, the first one on a machine a few minutes. Name it yourself. In its `CLAUDE.md` fill the first line and delete the template comment and the other `<...>` fields; set `look: "playground"` in `config/config.exs`. Start the server and leave it running.
 
 ## 2. Write
 
@@ -23,6 +23,7 @@ Decide what is unclear yourself, the simplest way, and name it at the end. Copy 
 
 What the pattern does not show:
 
+- the words go into the one file of that language, `priv/i18n/<lang>.json`; another language is for "make it solid", when the owner asks for it;
 - a real resource takes `AshPostgres.DataLayer`, its domain stands in `ash_domains` (`config/config.exs`) and has `use Boundary, top_level?: true, deps: [<App>], exports: [...]`; `<App>Web` names it in its `deps`;
 - no sign-in unless it was asked for. Whoever has a secret link is in: the record found by its random slug is the actor, assigned as `current_user`; the policies compare with its id, and `once: true` works. A name a person types is kept in `localStorage`;
 - a sign-in that was asked for is one command, `<skills-root>/ash-bootstrap/bin/add-login`.

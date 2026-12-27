@@ -31,6 +31,7 @@ defmodule AppTemplate.I18nTest do
     assert missing == [], "not in priv/i18n: #{inspect(missing)}"
   end
 
+  @tag :two_langs
   test "a counted text takes the form of its number" do
     I18n.put("ru")
 

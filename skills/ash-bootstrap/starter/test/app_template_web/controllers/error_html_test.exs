@@ -6,10 +6,12 @@ defmodule AppTemplateWeb.ErrorHTMLTest do
 
   setup do: {:ok, lang: AppTemplate.I18n.put("en")}
 
+  @tag :two_langs
   test "renders 404.html" do
     assert render_to_string(AppTemplateWeb.ErrorHTML, "404", "html", []) == "Not Found"
   end
 
+  @tag :two_langs
   test "renders 500.html" do
     assert render_to_string(AppTemplateWeb.ErrorHTML, "500", "html", []) == "Internal Server Error"
   end

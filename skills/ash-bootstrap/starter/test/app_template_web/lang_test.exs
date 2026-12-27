@@ -19,6 +19,7 @@ defmodule AppTemplateWeb.LangTest do
     lang
   end
 
+  @tag :two_langs
   test "the choice of the person, else their browser, else the default", %{conn: conn} do
     assert page_lang(conn) == Application.fetch_env!(:app_template, :default_lang)
     assert page_lang(put_req_header(conn, "accept-language", "de, en;q=0.5, ru-RU;q=0.9")) == "ru"
@@ -32,6 +33,7 @@ defmodule AppTemplateWeb.LangTest do
     assert page_lang(chosen |> recycle() |> put_req_header("accept-language", "ru")) == "en"
   end
 
+  @tag :two_langs
   test "a LiveView refuses in the language of its page", %{conn: conn} do
     {:ok, view, _html} = conn |> put_connect_params(%{"lang" => "ru"}) |> live("/dev/vue_demo")
 
@@ -39,6 +41,7 @@ defmodule AppTemplateWeb.LangTest do
              AshLiveVue.Test.act(view, :add_todo, %{text: String.duplicate("x", 51)})
   end
 
+  @tag :two_langs
   test "a refusal by a policy keeps the words of its act" do
     I18n.put("ru")
 
