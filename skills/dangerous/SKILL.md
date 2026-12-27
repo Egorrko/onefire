@@ -15,7 +15,9 @@ It holds for this task and the remarks on it, until the owner says **"make it so
 
 ## 1. A place
 
-In an Onefire project: work where you are. Elsewhere: `<skills-root>/ash-bootstrap/bin/new-app <path/app_name> --lang <en|ru> --one-lang`, in the language the owner speaks, about 20 seconds, the first one on a machine a few minutes. Name it yourself. Go into it: this session began outside, so the project's `CLAUDE.md` and skills come to you only as files, named in step 2. In its `CLAUDE.md` fill the first line and delete the template comment and the other `<...>` fields; set `look: "playground"` in `config/config.exs`. Start the server and leave it running.
+In an Onefire project: work where you are. Elsewhere (the owner has not begun with the command `onefire <app_name>`): `<skills-root>/ash-bootstrap/bin/new-app <path/app_name> --lang <en|ru> --one-lang`, in the language the owner speaks, about 20 seconds, the first one on a machine a few minutes. Name it yourself. Go into it: this session began outside, so the project's `CLAUDE.md` and skills come to you only as files, named in step 2.
+
+A new app, whoever made it, still has `<...>` fields in its `CLAUDE.md`: fill the first line and delete the template comment and the other `<...>` fields; set `look: "playground"` in `config/config.exs`. Made without `--one-lang`, it gets the owner's language alone: `default_lang: "ru"` and `langs: ["ru"]` there, `ru.json` in the import of `assets/lib/i18n.ts`. Start the server and leave it running.
 
 ## 2. Write
 

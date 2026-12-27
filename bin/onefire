@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Make an Onefire app and open Claude Code inside it, so that the CLAUDE.md, skills and hooks of
+# the app are on from the first word. A folder that is there already is only opened.
+#
+#   onefire <app_name> [--lang ru] [--one-lang] [--port N]     the options are those of new-app
+#
+# install.sh links it into ~/.local/bin; to remove it, delete that link.
+set -euo pipefail
+
+help() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; }
+case "${1:-}" in
+  -h | --help) help; exit 0 ;;
+  "" | -*) help; exit 1 ;;
+esac
+
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+if [[ -f $1/mix.exs ]]; then
+  echo "$1 is there already: opening it"
+else
+  "$root/skills/ash-bootstrap/bin/new-app" "$@"
+fi
+cd "$1"
+
+if command -v claude >/dev/null; then
+  printf '\nSay what to build: /dangerous <idea>   (installed as a plugin: /onefire:dangerous <idea>)\n\n'
+  exec claude
+fi
+printf '\nNow open your agent in the app and ask it for the skill "dangerous":\n  cd %q\n' "$PWD"

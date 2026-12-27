@@ -9,7 +9,7 @@ to bottom and report the result in the user's language.
    `curl -fsSL https://raw.githubusercontent.com/Egorrko/onefire/main/install.sh -o /tmp/onefire-install.sh`.
    It changes only the user's home directory (no sudo): clones the repo into
    `~/.local/share/onefire`, links the skills into `~/.agents/skills` and
-   `~/.claude/skills`, installs mise and the toolchain, may start a PostgreSQL container
+   `~/.claude/skills`, links the command `onefire` into `~/.local/bin`, installs mise and the toolchain, may start a PostgreSQL container
    named `ash-pg`, and fills `~/.cache/ash-bootstrap`.
 3. Run `bash /tmp/onefire-install.sh`. It takes about five minutes on a clean machine,
    most of it the one-time dependency compile; run it in the background if your harness
@@ -19,6 +19,9 @@ to bottom and report the result in the user's language.
    `sudo apt install git build-essential libatomic1` or installing Docker or PostgreSQL. Rerunning is safe.
 5. If your agent reads skills from a directory other than `~/.agents/skills` and
    `~/.claude/skills`, link each directory under `~/.local/share/onefire/skills/` there.
-6. Tell the user: skills load when a session starts, so start a new session in an empty
+6. Tell the user the two ways to start. An idea to press today: `onefire myapp` in a terminal
+   makes the app and opens Claude Code inside it, then `/dangerous <idea>`; if the installer said
+   that the terminal does not look in `~/.local/bin`, give them the line it printed. A product
+   people will rely on: skills load when a session starts, so start a new session in an empty
    workspace directory (`mkdir -p ~/work/myapp && cd ~/work/myapp`) and ask for the skill
    `new-ash-project`, or, to move an existing app, `replatform-to-ash` from its checkout.

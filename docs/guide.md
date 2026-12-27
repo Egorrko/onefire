@@ -25,7 +25,7 @@ new-ash-project    (from an empty workspace)  ─┘
 
 - `dangerous` skips all of the above: from an idea to a page you can press, in minutes, with no interview,
   tests or reviews. You try it and say what is wrong. Say "make it solid" when it is worth keeping: only
-  then the tests are written and the gate is run. Started only by you: `/dangerous <what to build>`, or `/onefire:dangerous` when you have a skill of that name.
+  then the tests are written and the gate is run. Started only by you: `/dangerous <what to build>`, or `/onefire:dangerous` when you have a skill of that name. Best inside the app: `onefire <app_name>` in a terminal makes it and opens Claude Code there, with its rules, skills and hooks on. The installer adds that command; the plugin alone does not.
 
 ## Run it by hand
 

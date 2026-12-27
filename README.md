@@ -218,7 +218,7 @@ On Linux, paste this to your agent:
 Install Onefire: follow https://github.com/Egorrko/onefire/blob/main/INSTALL.md
 ```
 
-It takes about five minutes, once. Then open a new session in an empty directory and choose how to start.
+It takes about five minutes, once. Then choose how to start.
 
 | | `/dangerous` | `/new-ash-project` |
 | --- | --- | --- |
@@ -226,7 +226,7 @@ It takes about five minutes, once. Then open a new session in an empty directory
 | **You get** | a working page, then you say what is wrong | an interview, a plan, then one tested feature at a time |
 | **Tests and review** | none, until you say "make it solid" | on every feature |
 
-**Fast.** The stack is the same, so what you like can grow into a product.
+**Fast.** In a terminal, `onefire groceries` makes the app and opens Claude Code inside it. Say the idea there. The stack is the same, so what you like can grow into a product.
 
 ```text
 /dangerous
@@ -235,7 +235,7 @@ A shared shopping list: I paste a note, friends open the link and tick things of
 
 We tried this idea with nearly the same rules: Claude Opus 5.6 took under four minutes, starter included, to a list that was live on two phones. One run, not a benchmark.
 
-**Thorough.**
+**Thorough.** Open a new session in an empty directory.
 
 ```text
 /new-ash-project kitchen

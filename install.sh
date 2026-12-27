@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/Egorrko/onefire/main/install.sh | bash
 #
 # 1. checks git;  2. clones or updates the repo in ~/.local/share/onefire and links its
-# skills into ~/.agents/skills and ~/.claude/skills;  3. installs mise when it is missing;
+# skills into ~/.agents/skills and ~/.claude/skills, the command onefire into ~/.local/bin;  3. installs mise when it is missing;
 # 4. installs Erlang, Elixir and Node at the starter's versions (Erlang precompiled, ~7 s);
 # 5. finds PostgreSQL on 5432, or starts it in Docker as the container ash-pg;
 # 6. fills the warm cache of compiled dependencies (~4 min once), so every new project
@@ -51,6 +51,16 @@ for t in "${targets[@]}"; do
   done
   echo "linked into $t"
 done
+command_link="$HOME/.local/bin/onefire"
+if [[ -e $command_link && ! -L $command_link ]]; then
+  echo "  $command_link exists and is not ours: left as is"
+else
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$skills_dir/bin/onefire" "$command_link"
+  echo "the command onefire is in ~/.local/bin"
+  [[ :$PATH: == *":$HOME/.local/bin:"* ]] ||
+    echo '  your terminal does not look there yet; add to your shell rc:  export PATH="$HOME/.local/bin:$PATH"'
+fi
 echo "The interview uses a grilling skill when the agent has one (npx skills add mattpocock/skills); without it, the skill interviews the same way."
 
 say "3/6 mise"
@@ -93,7 +103,11 @@ fi
 
 cat <<'EOF'
 
-✓ ready. Start a product in an empty workspace with your agent:
+✓ ready. An idea to press today: make the app and open Claude Code inside it,
+
+    onefire myapp                                  (then: /dangerous <idea>)
+
+  A product people will rely on: start in an empty workspace with your agent,
 
     mkdir -p ~/work/myapp && cd ~/work/myapp      (then start the agent there)
 
