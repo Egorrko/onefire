@@ -4,6 +4,7 @@
 //
 //   bin/gate                  what the change can break, with what is not committed
 //   bin/gate --all            every check: "mix precommit", once, on what goes into the main branch
+//   bin/gate --form           do the parts keep apart: seconds, at every commit (.githooks/pre-commit)
 //   bin/gate --dry            only says what it would run and why
 //   bin/gate --with sobelow   this step too; several with commas
 //   bin/gate --since HEAD~1   another beginning than the main branch
@@ -27,11 +28,11 @@ const PAGE = /^(assets|priv\/i18n)\//
 /** What a compile of the server reads or writes on the page's side: props, events, the typed screens. */
 const CONTRACT = /^assets\/(vue|lib)\//
 const DOCS = /^(docs\/|[^/]*\.md$|LICENSE$|\.claude\/|\.agents\/|\.gitignore$)/
-const SCRIPT = /^(bin|deploy)\//
+const SCRIPT = /^(bin|deploy|\.githooks)\//
 const KNOWN = [SERVER, PAGE, DOCS, SCRIPT]
 
 let changed = []
-if (!args.includes("--all")) {
+if (!args.includes("--all") && !args.includes("--form")) {
   // the checkout's own main branch, then the server's: a CI clone may have only that
   const main = ["main", "master", "origin/HEAD", "origin/main", "origin/master"].find(has)
   if (!main && !flag("--since")) {
@@ -79,6 +80,14 @@ const STEPS = [
   { name: "length", when: [SERVER, PAGE], run: `mix ${app}.file_length`, tell: true },
 ]
 
+/** Not "does it work" but "can it still be changed": who calls whom, past which door, how long a file is. It writes no file and runs no test. */
+const FORM = [
+  // Boundary: a call between domains that neither declares, a cycle
+  { name: "domains", after: [], run: "mix compile --warnings-as-errors" },
+  { name: "doors", after: ["domains"], run: "mix credo --strict --only RepoCall,AuthorizeFalse,DomainBoundary,FileLength" },
+  { name: "imports", after: [], run: "npm run -s depcruise -- --output-type err-long" },
+]
+
 function syntax(file) {
   const first = readFileSync(file, "utf8").split("\n", 1)[0]
   if (/bash|\bsh\b/.test(first)) return "bash -n " + file
@@ -92,11 +101,13 @@ if (wrong.length) {
   console.error(`gate: no step ${wrong.join(", ")}; there are ${STEPS.map(step => step.name).join(", ")}`)
   process.exit(2)
 }
-const chosen = STEPS.flatMap(step => {
+const form = args.includes("--form")
+const chosen = form ? FORM : STEPS.flatMap(step => {
   const why = touched(...step.when)[0] ?? (asked.includes(step.name) ? "asked for" : all ? (unknown ?? "all") : null)
   return why ? [{ ...step, why }] : []
 })
-if (unknown) console.log(`  everything, for ${unknown}`)
+if (form) console.log("gate: do the parts keep apart")
+else if (unknown) console.log(`  everything, for ${unknown}`)
 else if (!all) {
   for (const { name, why } of chosen) console.log(`  ${name.padEnd(10)} for ${why}`)
   console.log("  left to mix precommit: " + STEPS.filter(step => !chosen.some(({ name }) => name === step.name)).map(step => step.name).join(", "))

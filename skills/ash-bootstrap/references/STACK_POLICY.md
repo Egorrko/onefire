@@ -230,6 +230,14 @@ script can detect becomes a check.
   `use Boundary, top_level?: true, deps: []`. Code that must not reach the
   release (dev routes, demo data, dev tasks) lives in `dev/`, compiled in dev
   and test only.
+- **Form at every commit.** `.githooks/pre-commit` runs `bin/gate --form`: the
+  boundaries, the doors (`Repo`, `authorize?: false`, the length of a file) and the
+  imports of the client, about 2 s and up to 6 after a change that recompiles much. A bug is seen by whoever presses
+  the page; code grown into a knot is seen by nobody until the next change is slow,
+  so this part holds in a rough demo too, where tests wait. Folders of `assets/vue` may use each
+  other in one direction only. Stricter, "a folder never imports from another", was
+  tried on two products and named 17 and 241 places, screens made of parts of others among them.
+  Nothing here asks for smaller pieces: splitting has a cost too, and no script sees it.
 - **Security.** The gate runs `sobelow`, `mix hex.audit` and `mix deps.audit`.
   An accepted advisory goes into `hex: [ignore_advisories: [...]]` in
   `mix.exs` with its CVE and a comment saying why it does not reach the

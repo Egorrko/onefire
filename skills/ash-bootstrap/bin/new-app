@@ -199,6 +199,8 @@ step "git"
 git init -q
 git add -A
 git commit -qm "🔥 initial commit from the ash-bootstrap starter"
+# from the next commit on: do the parts keep apart (.githooks/pre-commit)
+git config core.hooksPath .githooks
 
 echo "done in $(( $(date +%s) - started )) s: $(pwd)"
 echo "  mix phx.server → http://localhost:$port   (Vite :$vite_port)"

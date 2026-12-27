@@ -16,6 +16,7 @@ or docs/product/, not here.>
 
 - While working run your own tests: `mix test <files>`, `npx vitest run <file>`.
 - `bin/gate` checks a change: it takes the steps from the diff, says why and prints every failure at once (`--dry` only says). A wrong choice is mended in its table, for everybody.
+- Every commit runs `bin/gate --form`, seconds: do the parts keep apart. Red: mend the form it names, a rough demo included.
 - `mix precommit` is every check, once per merge: take the main branch into the branch, run it there, fix everything red. The main branch takes the result by fast-forward: it is the same code, so it is not checked again.
 - A red check says how to mend the code. An exception in `.credo.exs` is for code that is right as it is, and carries its reason; code squeezed to fit a limit is not mended.
 

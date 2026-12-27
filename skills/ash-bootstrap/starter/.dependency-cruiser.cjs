@@ -10,6 +10,14 @@ module.exports = {
       to: { circular: true, viaOnly: { dependencyTypesNot: ["type-only", "type-import", "dynamic-import"] } },
     },
     {
+      name: "folders-one-way",
+      severity: "error",
+      scope: "folder",
+      comment: "Two folders of assets/vue may use each other in one direction only: with both, neither can be changed or taken away alone. Move what both need to assets/lib or assets/components, or join the folders when they are one thing.",
+      from: { path: "^assets/vue/[^/]+$" },
+      to: { circular: true, viaOnly: { path: "^assets/vue/[^/]+$" } },
+    },
+    {
       name: "ui-not-to-product",
       severity: "error",
       comment: "components/ui holds generic primitives; they know nothing of the product's pages and components.",

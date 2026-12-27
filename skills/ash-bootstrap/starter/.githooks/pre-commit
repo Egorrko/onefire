@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The parts keep apart: bin/gate --form, seconds, so at every commit, a rough demo included. Tests and
+# all that takes longer stay in bin/gate and mix precommit. core.hooksPath names this folder: bin/new-app
+# and mix setup set it.
+set -euo pipefail
+git diff --cached --name-only | grep -qE '^(lib|dev|assets|credo)/|^\.credo\.exs$|^\.dependency-cruiser' || exit 0
+# git gives a hook its own GIT_*, and the git inside the gate would look at another index
+unset $(git rev-parse --local-env-vars)
+bin/gate --form || { echo "not committed: mend what is named above. It is about the form of the code, not about bugs."; exit 1; }

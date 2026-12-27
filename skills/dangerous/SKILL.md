@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 The owner trades reliability for speed and takes the risk: a rough thing in 5 minutes is worth more to them than the same thing in 45. They find what is broken by pressing it. Your measure is the minutes from the request to the link.
 
-It holds for this task and the remarks on it, until the owner says **"make it solid"** or gives a new task without the command. It stands above the project's `CLAUDE.md` on the gate, tests, `docs/product/`, samples of screens, looks to choose from, copies and reviews. What stays is the architecture, "How it is built" in `CLAUDE.md`: it is what lets the demo become a product.
+It holds for this task and the remarks on it, until the owner says **"make it solid"** or gives a new task without the command. It stands above the project's `CLAUDE.md` on the gate, tests, `docs/product/`, samples of screens, looks to choose from, copies and reviews. What stays is the architecture, "How it is built" in `CLAUDE.md`: it is what lets the demo become a product. The commit hook holds it, in seconds (`bin/gate --form`: who calls whom, past which door, how long a file is): red means mend the form as it says and commit again.
 
 `<skills-root>` is the parent of the directory of this file.
 
