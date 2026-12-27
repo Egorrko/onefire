@@ -1,0 +1,39 @@
+# Once a week: do the locked Hex packages of the starter have known advisories? If they do, an issue
+# says which; while it is open, no second one. Dependabot raises versions of Hex packages, but the
+# starter wants the news of a hole, not a pull request for every release.
+name: audit
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  hex:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: skills/ash-bootstrap/starter
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          version-file: skills/ash-bootstrap/starter/mise.toml
+          version-type: strict
+      - run: mix deps.get --check-locked
+      - name: Audit, and an issue when it is red
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: The starter has packages with known advisories
+        run: |
+          if mix hex.audit > audit.txt 2>&1; then cat audit.txt; exit 0; fi
+          cat audit.txt
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq length)
+          if [ "$open" != 0 ]; then echo "the issue is open already"; exit 0; fi
+          { echo 'In `skills/ash-bootstrap/starter`: `mix deps.update <package>`, `bin/verify` of a new app, a release.'
+            echo; echo '```text'; cat audit.txt; echo '```'; } > issue.md
+          gh issue create --title "$TITLE" --body-file issue.md
