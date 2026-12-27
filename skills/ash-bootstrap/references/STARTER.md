@@ -50,6 +50,8 @@ Updated on 2026-12-26 (0.4.1): `ash_live_vue` at `4c11f66`: `AtOnce` empties its
 
 Updated on 2026-12-27 (0.5.0): words by language in place of gettext, `bin/phones`, ash 3.43.0: `hex.audit` named six advisories in 3.42.1, CVE-2026-133554 among them.
 
+Updated on 2026-12-27 (0.5.2): every package at the newest version its range allows. From here `bin/update-starter` does it every week (`.github/workflows/update.yml`), proves it on an app and opens a pull request.
+
 ## Warm cache
 
 `bin/new-app` keeps `deps/`, `_build/{dev,test}` without the app's own code and consolidated protocols, and `node_modules` in `${ASH_BOOTSTRAP_CACHE:-~/.cache/ash-bootstrap}/<key>`, the key a hash of the starter's `mix.lock`, `package-lock.json`, the Elixir, OTP and Node versions and the platform. A hit copies the tree (a reflink on btrfs and xfs) and compiles only the project: about ten seconds instead of two minutes. `bin/verify` reads the path from `_build/.starter-cache` and adds `_build/prod` after the first prod build. A starter refresh changes the key, so stale entries are never used; delete old directories by hand. `NEW_APP_NO_CACHE=1` bypasses it.
