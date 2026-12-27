@@ -220,7 +220,7 @@ Install Onefire: follow https://github.com/Egorrko/onefire/blob/main/INSTALL.md
 
 It takes about five minutes, once. Then choose how to start.
 
-| | `/dangerous` | `/new-ash-project` |
+| | `/quick` | `/new-ash-project` |
 | --- | --- | --- |
 | **For** | an idea you want to press today | a product people will rely on |
 | **You get** | a working page, then you say what is wrong | an interview, a plan, then one tested feature at a time |
@@ -229,7 +229,7 @@ It takes about five minutes, once. Then choose how to start.
 **Fast.** In a terminal, `onefire groceries` makes the app and opens Claude Code inside it. Say the idea there. The stack is the same, so what you like can grow into a product.
 
 ```text
-/dangerous
+/quick
 A shared shopping list: I paste a note, friends open the link and tick things off in the shop.
 ```
 

@@ -20,7 +20,7 @@ to bottom and report the result in the user's language.
 5. If your agent reads skills from a directory other than `~/.agents/skills` and
    `~/.claude/skills`, link each directory under `~/.local/share/onefire/skills/` there.
 6. Tell the user the two ways to start. An idea to press today: `onefire myapp` in a terminal
-   makes the app and opens Claude Code inside it, then `/dangerous <idea>`; if the installer said
+   makes the app and opens Claude Code inside it, then `/quick <idea>`; if the installer said
    that the terminal does not look in `~/.local/bin`, give them the line it printed. A product
    people will rely on: skills load when a session starts, so start a new session in an empty
    workspace directory (`mkdir -p ~/work/myapp && cd ~/work/myapp`) and ask for the skill

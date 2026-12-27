@@ -29,7 +29,7 @@ fi
 cd "$1"
 
 if command -v claude >/dev/null; then
-  printf '\nSay what to build: /dangerous <idea>   (installed as a plugin: /onefire:dangerous <idea>)\n\n'
+  printf '\nSay what to build: /quick <idea>   (installed as a plugin: /onefire:quick <idea>)\n\n'
   exec claude
 fi
-printf '\nNow open your agent in the app and ask it for the skill "dangerous":\n  cd %q\n' "$PWD"
+printf '\nNow open your agent in the app and ask it for the skill "quick":\n  cd %q\n' "$PWD"

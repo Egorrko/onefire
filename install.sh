@@ -44,6 +44,8 @@ if [[ -d $HOME/.claude ]] && ! grep -q '"onefire@' "$HOME/.claude/plugins/instal
 fi
 for t in "${targets[@]}"; do
   mkdir -p "$t"
+  # a skill that has another name now left a link to nowhere
+  find "$t" -maxdepth 1 -xtype l -lname "$skills_dir/skills/*" -delete
   for skill in "$skills_dir"/skills/*/; do
     name=$(basename "$skill"); link="$t/$name"
     if [[ -e $link && ! -L $link ]]; then echo "  $link exists and is not ours: left as is"; continue; fi
@@ -105,7 +107,7 @@ cat <<'EOF'
 
 ✓ ready. An idea to press today: make the app and open Claude Code inside it,
 
-    onefire myapp                                  (then: /dangerous <idea>)
+    onefire myapp                                  (then: /quick <idea>)
 
   A product people will rely on: start in an empty workspace with your agent,
 
