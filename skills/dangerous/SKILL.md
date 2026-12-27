@@ -15,11 +15,19 @@ It holds for this task and the remarks on it, until the owner says **"make it so
 
 ## 1. A place
 
-In an Onefire project: work where you are. Elsewhere: `<skills-root>/ash-bootstrap/bin/new-app <path/app_name> --lang <en|ru> --one-lang`, in the language the owner speaks, about 20 seconds, the first one on a machine a few minutes. Name it yourself. In its `CLAUDE.md` fill the first line and delete the template comment and the other `<...>` fields; set `look: "playground"` in `config/config.exs`. Start the server and leave it running.
+In an Onefire project: work where you are. Elsewhere: `<skills-root>/ash-bootstrap/bin/new-app <path/app_name> --lang <en|ru> --one-lang`, in the language the owner speaks, about 20 seconds, the first one on a machine a few minutes. Name it yourself. Go into it: this session began outside, so the project's `CLAUDE.md` and skills come to you only as files, named in step 2. In its `CLAUDE.md` fill the first line and delete the template comment and the other `<...>` fields; set `look: "playground"` in `config/config.exs`. Start the server and leave it running.
 
 ## 2. Write
 
-Decide what is unclear yourself, the simplest way, and name it at the end. Copy the nearest screen of the project; in a new app that is `/dev/vue_demo`: `vue_demo_live.ex`, its resource, `VueDemo.vue`. Read that and the `live-vue` skill, then write everything in one go: the resource, the screen, the component, the route, `mix ash.codegen <name>`, `mix ash.migrate`.
+Decide what is unclear yourself, the simplest way, and name it at the end. Read in one call, by path:
+
+- `CLAUDE.md`, "How it is built";
+- `.claude/skills/live-vue/references/ash_live_vue/ash_live_vue.md`: the screen, its `data` and `act`, the Vue side;
+- the nearest screen of the project, to copy; in a new app `/dev/vue_demo`: `vue_demo_live.ex`, its resource and domain, `VueDemo.vue`.
+
+A question about Ash or Phoenix that these leave open: `.claude/skills/ash-framework/SKILL.md` and `phoenix-framework/SKILL.md` list a file per topic, take the one you need.
+
+Then write everything in one go: the resource, the screen, the component, the route, `mix ash.codegen <name>`, `mix ash.migrate`.
 
 What the pattern does not show:
 
