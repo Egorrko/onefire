@@ -1,0 +1,497 @@
+#!/usr/bin/env node
+// onefire update: bring what the starter has learned since to an app made from it. Run it in the app.
+//
+//   onefire update                the update, in a git worktree beside the app, on a branch of its own
+//   onefire update --plan         only says what it would do
+//   onefire update --files-only   the files alone: packages, build and databases with --continue
+//   onefire update --continue     in that worktree, when the conflicts are mended: the rest, and the commit
+//
+// Three sides of every file: the starter the app was made from or last brought to (.onefire; without it the
+// first commit of the app), the app, the starter now. A file the app left alone is replaced, one both have
+// changed is merged, and where they differ on the same lines git holds the conflict: no commit before it is
+// mended. What the app deleted stays deleted. Secrets, ports, the name and the language are the app's.
+// The folder of the app and its dev database are only read. What to do with conflicts and red checks:
+// references/UPDATE.md.
+import { spawn, spawnSync } from "node:child_process"
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { basename, dirname, join } from "node:path"
+import { mergeDeps, mergeJson, mergeLock, newer } from "../lib/merge.mjs"
+import { isText, render, renderPath } from "../lib/starter.mjs"
+
+const ONEFIRE = realpathSync(join(import.meta.dirname, "../../.."))
+const STARTER = "skills/ash-bootstrap/starter/"
+const RULES = "skills/ash-bootstrap/templates/claude/CLAUDE.md"
+const STAMP = ".onefire"
+const GUIDE = join(ONEFIRE, "skills/ash-bootstrap/references/UPDATE.md")
+
+const args = process.argv.slice(2)
+const known = ["--plan", "--files-only", "--continue", "--stamp"]
+if (args.some(arg => !known.includes(arg))) {
+  const help = args.some(arg => arg === "-h" || arg === "--help")
+  console.log(readFileSync(import.meta.filename, "utf8").split("\n").slice(1, 15).map(line => line.replace(/^\/\/ ?/, "")).join("\n"))
+  process.exit(help ? 0 : 1)
+}
+const has = name => args.includes(name)
+const stop = words => {
+  console.error(words)
+  process.exit(1)
+}
+
+function git(root, words, { input, ok = false, raw = false } = {}) {
+  const done = spawnSync("git", ["-C", root, ...words], { input, maxBuffer: 1 << 30 })
+  if (done.status !== 0) {
+    if (ok) return null
+    stop(`git ${words.join(" ")} (${root}): ${done.stderr}`)
+  }
+  return raw ? done.stdout : done.stdout.toString("utf8").trimEnd()
+}
+const lines = text => (text ? text.split("\n") : [])
+
+// ---- the starter and its history
+
+/** The last commit that changed what an app is made of: the version of the starter. */
+const version = (at = "HEAD") => git(ONEFIRE, ["log", "-1", "--format=%H", at, "--", STARTER, RULES], { ok: true })
+const stampText = commit =>
+  `# The commit of Onefire (https://github.com/Egorrko/onefire) this app was last brought to: "onefire update" reads and writes it\n${commit}\n`
+
+const inGit = existsSync(join(ONEFIRE, ".git"))
+if (has("--stamp")) {
+  const clean = inGit && git(ONEFIRE, ["status", "--porcelain", "--", STARTER, RULES], { ok: true }) === ""
+  if (clean) process.stdout.write(stampText(version()))
+  process.exit(0)
+}
+if (!inGit) stop(`${ONEFIRE} has no git history to compare the app with. Install Onefire as a clone: install.sh`)
+// install.sh clones the last commit alone
+if (git(ONEFIRE, ["rev-parse", "--is-shallow-repository"]) === "true") {
+  console.log("the history of Onefire, once")
+  git(ONEFIRE, ["fetch", "-q", "--unshallow"])
+}
+
+/** Path -> {mode, id} of a commit, the paths as in an app: the template of CLAUDE.md lies at the root. */
+function treeOf(root, commit, prefix = "", ...also) {
+  const tree = new Map()
+  for (const line of lines(git(root, ["-c", "core.quotePath=false", "ls-tree", "-r", commit, "--", ...(prefix ? [prefix, ...also] : [])]))) {
+    const [, mode, type, id, path] = /^(\d+) (\w+) (\w+)\t(.*)$/.exec(line)
+    if (type === "blob") tree.set(path === RULES ? "CLAUDE.md" : path.slice(prefix.length), { mode, id })
+  }
+  return tree
+}
+
+/** Every content a file of the starter has had, the newest first: path -> [id]. */
+function historyOf(commit) {
+  const history = new Map()
+  const log = git(ONEFIRE, ["-c", "core.quotePath=false", "log", "-m", "--format=", "--raw", "--no-abbrev", "--no-renames", commit, "--", STARTER, RULES])
+  for (const line of lines(log)) {
+    const found = /^:\d+ \d+ \w+ (\w+) \w\t(.*)$/.exec(line)
+    if (!found || /^0+$/.test(found[1])) continue
+    const path = found[2] === RULES ? "CLAUDE.md" : found[2].slice(STARTER.length)
+    const ids = history.get(path) ?? []
+    if (!ids.includes(found[1])) history.set(path, [...ids, found[1]])
+  }
+  return history
+}
+
+/** id -> bytes, all of them by one process. */
+function blobs(root, ids) {
+  const found = new Map()
+  if (ids.length === 0) return found
+  const out = git(root, ["cat-file", "--batch"], { input: ids.join("\n") + "\n", raw: true })
+  for (let at = 0; at < out.length; ) {
+    const end = out.indexOf(10, at)
+    const [id, , size] = out.subarray(at, end).toString().split(" ")
+    found.set(id, out.subarray(end + 1, end + 1 + +size))
+    at = end + 1 + +size + 1
+  }
+  return found
+}
+
+// ---- the app
+
+const root = git(process.cwd(), ["rev-parse", "--show-toplevel"], { ok: true })
+if (!root || !existsSync(join(root, "mix.exs"))) stop("run it in the folder of an app: there is no mix.exs in a git repository here")
+const mine = { tree: treeOf(root, "HEAD") }
+const ofCommit = (commit, path) => git(root, ["show", `${commit}:${path}`], { ok: true, raw: true })
+const nameOf = mix => ({ app: /app: :(\w+)/.exec(mix)?.[1], module: /defmodule ([\w.]+)\.MixProject/.exec(mix)?.[1] })
+/** What an app has of its own in the files of the starter, as the commit has it. */
+function valuesOf(commit) {
+  const text = path => ofCommit(commit, path)?.toString() ?? ""
+  const config = text("config/config.exs")
+  const name = nameOf(text("mix.exs"))
+  return {
+    ...name,
+    port: /"PORT", "(\d+)"/.exec(text("config/runtime.exs"))?.[1] ?? "4000",
+    vite: /"VITE_PORT", "(\d+)"/.exec(text("config/dev.exs"))?.[1] ?? "5173",
+    lang: langOf(config, text(`lib/${name.app}_web/components/layouts/root.html.heex`)),
+    oneLang: /langs: \["[^"]+"\]/.test(config),
+  }
+}
+/** Of an app older than default_lang: what its page says of itself. */
+function langOf(config, page) {
+  const lang = /default_lang: "([^"]+)"/.exec(config)?.[1] ?? /<html[^>]* lang="(\w+)"/.exec(page)?.[1]
+  return lang && existsSync(join(ONEFIRE, STARTER, `priv/i18n/${lang}.json`)) ? lang : "en"
+}
+const values = valuesOf("HEAD")
+
+const stampOf = words => /^[0-9a-f]{40}$/m.exec(words)?.[0]
+const from = stampOf(ofCommit("HEAD", STAMP)?.toString() ?? "")
+const now = version()
+const short = commit => commit.slice(0, 7)
+const branch = `onefire-update-${short(now)}`
+
+if (has("--continue")) {
+  const to = stampOf(readFileSync(join(root, STAMP), { encoding: "utf8", flag: "a+" }))
+  if (!to || to === from || !git(root, ["branch", "--show-current"]).startsWith("onefire-update-")) {
+    stop("there is no update to finish here: run it in the worktree that onefire update has made")
+  }
+  await finish(root, to)
+}
+if (from === now) {
+  console.log(`nothing to update: the app is at ${short(now)}, the newest starter here`)
+  process.exit(0)
+}
+if (from && git(ONEFIRE, ["merge-base", "--is-ancestor", from, now], { ok: true }) === null) {
+  stop(`the app is at ${short(from)} of Onefire, which ${ONEFIRE} (${short(now)}) does not have behind it: update Onefire first`)
+}
+if (!has("--plan") && git(root, ["rev-parse", "--verify", "-q", branch], { ok: true })) {
+  const at = worktreeOf(branch)
+  const done = stampOf(git(root, ["show", `${branch}:${STAMP}`], { ok: true }) ?? "") === now
+  console.log(
+    done
+      ? `nothing to update: the branch ${branch} has it${at ? ` (${at})` : ""}, merge it`
+      : `the update is begun on the branch ${branch}${at ? `: ${at}, then onefire update --continue there` : ", without a worktree: delete the branch to begin again"}`,
+  )
+  process.exit(done ? 0 : 1)
+}
+
+function worktreeOf(name) {
+  const found = git(root, ["worktree", "list", "--porcelain"]).split("\n\n").find(one => one.includes(`\nbranch refs/heads/${name}`))
+  return found && /^worktree (.*)$/m.exec(found)[1]
+}
+
+// ---- the three sides
+
+const theirs = treeOf(ONEFIRE, now, STARTER, RULES)
+const history = historyOf(now)
+const starterBlobs = blobs(ONEFIRE, [...new Set([...theirs.values()].map(file => file.id).concat(...history.values()))])
+const first = from ? null : firstCommit()
+const base = from ? treeOf(ONEFIRE, from, STARTER, RULES) : treeOf(root, first)
+const older = from ? values : valuesOf(first)
+const baseBlobs = blobs(from ? ONEFIRE : root, [...new Set([...base.values()].map(file => file.id))])
+const mineBlobs = blobs(root, [...new Set([...mine.tree.values()].map(file => file.id))])
+
+function firstCommit() {
+  const found = lines(git(root, ["log", "--format=%H", "--fixed-strings", "--grep=initial commit from the ash-bootstrap starter"])).at(-1)
+  return found ?? stop(`no ${STAMP} and no first commit of new-app here: write the commit of Onefire it was made from into ${STAMP} and commit it`)
+}
+
+/** The app was called otherwise when it was made. */
+const renamed = words =>
+  older.app === values.app
+    ? words
+    : words.replaceAll(older.module, values.module).replaceAll(older.app.toUpperCase(), values.app.toUpperCase()).replaceAll(older.app, values.app)
+
+/** The secrets of an app stand where the starter has its own. */
+function withSecrets(path, bytes, ours) {
+  if (!ours || !/^(config|lib)\//.test(path) || !isText(bytes)) return bytes
+  let words = bytes.toString()
+  for (const key of ["secret_key_base", "keyset_signing_secret", "signing_salt"]) {
+    const line = new RegExp(`(${key}: ")[^"]+(?=")`, "g")
+    const kept = [...ours.toString().matchAll(line)].map(found => found[0])
+    words = words.replace(line, found => kept.shift() ?? found)
+  }
+  return Buffer.from(words)
+}
+
+const ofStarter = (path, id) => {
+  const at = renderPath(path, values)
+  return withSecrets(at, render(path, starterBlobs.get(id), values), mineBlobs.get(mine.tree.get(at)?.id))
+}
+
+/** A file of the first commit as the app would have it today: the name, the ports and the language may be others since. */
+function ofFirst(path, id) {
+  const bytes = baseBlobs.get(id)
+  const inStarter = path.replaceAll(older.app, "app_template")
+  const made = (history.get(inStarter) ?? []).find(one => withSecrets(path, render(inStarter, starterBlobs.get(one), older), bytes).equals(bytes))
+  if (made) return ofStarter(inStarter, made)
+  return isText(bytes) ? Buffer.from(renamed(bytes.toString())) : bytes
+}
+
+const sides = new Map()
+const side = path => {
+  if (!sides.has(path)) sides.set(path, { path })
+  return sides.get(path)
+}
+for (const [path, { mode, id }] of theirs) side(renderPath(path, values)).theirs = { mode, bytes: ofStarter(path, id) }
+for (const [path, { mode, id }] of base) {
+  if (path === STAMP) continue
+  const bytes = from ? ofStarter(path, id) : ofFirst(path, id)
+  side(from ? renderPath(path, values) : renamed(path)).base = { mode, bytes }
+}
+for (const [path, file] of sides) {
+  const ours = mine.tree.get(path)
+  if (ours) file.ours = { mode: ours.mode, bytes: mineBlobs.get(ours.id) }
+}
+for (const [path, ids] of history) {
+  const file = sides.get(renderPath(path, values))
+  if (!file) continue
+  // a version older than the one the app was brought to is there because the app refused the newer one
+  const at = from ? ids.indexOf(base.get(path)?.id) : -1
+  file.history = (at < 0 ? ids : ids.slice(0, at + 1)).map(id => ofStarter(path, id))
+  // carried over by hand since: what the app has is a version of the starter, so it is where the app stands
+  const same = file.ours && file.history.find(bytes => bytes.equals(file.ours.bytes))
+  if (same) file.base = { mode: file.base?.mode ?? file.ours.mode, bytes: same }
+  // copied by hand and then changed: the version it is nearest to is the one it was copied from
+  else if (file.ours && !file.base && isText(file.ours.bytes)) {
+    const [nearest] = file.history.map(bytes => [apart(bytes, file.ours.bytes), bytes]).sort(([a], [b]) => a - b)
+    if (nearest && nearest[0] < 0.5) file.base = { mode: file.ours.mode, bytes: nearest[1], near: true }
+  }
+}
+
+/** The share of lines that are in one of two texts alone. */
+function apart(one, other) {
+  const count = new Map()
+  const [a, b] = [one, other].map(bytes => bytes.toString().split("\n").filter(line => line.trim()))
+  for (const line of a) count.set(line, (count.get(line) ?? 0) + 1)
+  let common = 0
+  for (const line of b) {
+    if (!count.get(line)) continue
+    count.set(line, count.get(line) - 1)
+    common++
+  }
+  return 1 - (2 * common) / (a.length + b.length || 1)
+}
+const deleted = new Set(
+  lines(git(root, ["-c", "core.quotePath=false", "log", "--no-renames", "--diff-filter=D", "--name-only", "--format="])).filter(Boolean).map(renamed),
+)
+
+// ---- what becomes of a file
+
+const WEB = `lib/${values.app}_web/`
+/** Written by the tools out of the code and the installed packages (--continue). */
+const GENERATED = /^(\.claude\/skills\/(ash-framework|live-vue|phoenix-framework)\/|assets\/lib\/screens\/|assets\/vue\/contract(\.types)?\.json$)/
+/** What an app begins with and makes its own: [the files, the one that says it is still the starter's]. */
+const BEGINNINGS = [
+  [new RegExp(`^(${WEB}controllers/page_|test/${values.app}_web/controllers/page_|assets/public/(images/logo\\.svg|favicon\\.ico)$)`), `${WEB}controllers/page_html/home.html.heex`, "home."],
+  [new RegExp(`^(${WEB}live/vue_demo|test/${values.app}_web/live/vue_demo|assets/vue/VueDemo\\.)`), `${WEB}live/vue_demo_live.ex`, "demo."],
+  [/^assets\/(css\/looks|css\/fonts|fonts)\//, "assets/css/looks/workbench.css", null],
+  [/^(README\.md|docs\/quick\.md|priv\/repo\/seeds\.exs)$/, null, null],
+]
+const same = (one, other) => one && other && one.bytes.equals(other.bytes)
+/** The app still has this beginning as the starter made it. */
+const untouched = anchor => {
+  if (anchor === null) return true
+  const { ours, base } = sides.get(anchor) ?? {}
+  return ours ? same(ours, base) : !base && !deleted.has(anchor)
+}
+const gone = BEGINNINGS.filter(([, anchor, words]) => words && !untouched(anchor)).map(([, , words]) => words)
+
+let leftOut = 0
+// the exception of the demo in config/test.exs is red in an app without it
+const checks = sides.get("config/test.exs")
+if (gone.includes("demo.") && !mine.tree.has(`${WEB}live/vue_demo_live.ex`) && checks?.theirs) {
+  const words = checks.theirs.bytes.toString().replace(/unchecked: \[\s*\{\w+\.VueDemoLive,[^}]*\}\s*\]/, "unchecked: []")
+  checks.theirs = { ...checks.theirs, bytes: Buffer.from(words) }
+}
+
+const report = { replaced: [], merged: [], added: [], removed: [], kept: [], CONFLICT: [] }
+const say = (kind, path, why) => report[kind].push(why ? `${path}: ${why}` : path)
+const writes = new Map()
+const conflicts = []
+
+for (const file of [...sides.values()].sort((a, b) => (a.path < b.path ? -1 : 1))) decide(file)
+
+function decide(file) {
+  const { path, ours, theirs: next } = file
+  const changed = next && !same(file.base, next)
+  const put = (bytes, kind, why) => {
+    const mode = ours && ours.mode !== file.base?.mode ? ours.mode : next.mode
+    if (ours && ours.mode === mode && ours.bytes.equals(bytes)) return
+    writes.set(path, { mode, bytes })
+    say(kind, path, why)
+  }
+  if (GENERATED.test(path)) return
+  const beginning = BEGINNINGS.find(([files]) => files.test(path))
+
+  if (!next) {
+    if (!ours) return
+    if (!same(ours, file.base)) return say("kept", path, "the starter has dropped it, the app has changed it")
+    if (/^priv\/(repo|resource_snapshots)\//.test(path)) return
+    writes.set(path, null)
+    return say("removed", path)
+  }
+  if (!ours) {
+    if (file.base || deleted.has(path)) {
+      if (changed && !beginning) say("kept", path, "deleted in the app, changed in the starter")
+      if (changed && beginning) leftOut++
+      return
+    }
+    if (beginning && !untouched(beginning[1])) return void leftOut++
+    const migration = /^priv\/repo\/migrations\/\d+(_\w+\.exs)$/.exec(path)?.[1]
+    const twin = migration && [...mine.tree.keys()].find(one => one.startsWith("priv/repo/migrations/") && one.endsWith(migration))
+    if (twin) return say("kept", path, `the app has it as ${basename(twin)}`)
+    return put(next.bytes, "added")
+  }
+  if (same(ours, next)) return put(next.bytes, "replaced", "its mode")
+  // a migration that ran is never rewritten
+  if (/^priv\/(repo\/migrations|resource_snapshots)\//.test(path)) return
+  if (same(ours, file.base)) return put(next.bytes, "replaced")
+  if (!changed) return
+  if (beginning) return say("kept", path, "the app has made it its own")
+  merge(file, put)
+}
+
+function merge(file, put) {
+  const { path, ours, theirs: next } = file
+  const all = [file.base?.bytes ?? Buffer.alloc(0), ours.bytes, next.bytes]
+  if (ours.mode === "120000" || next.mode === "120000" || !all.every(isText)) return conflict(file, ours.bytes, "not a text: the app's is left in place")
+  let [before, app, starter] = all.map(String)
+  const notes = file.base?.near ? ["from the version of the starter it is nearest to"] : []
+  const older = (file.history ?? []).map(String)
+
+  if (path === "mix.lock") return put(Buffer.from(mergeLock(before, app, starter, older)), "merged", "the newer version of every package")
+  if (path === "package-lock.json") return
+  if (path === "package.json" || /^priv\/i18n\/\w+\.json$/.test(path)) {
+    const words = path !== "package.json"
+    const done = mergeJson(before, app, starter, {
+      // a text the app has changed is its own; of two versions the newer one
+      choose: (ours, next) => (words ? ours : newer(ours, next)),
+      skip: key => words && gone.some(part => key.startsWith(part)),
+    })
+    if (done) return put(Buffer.from(done.text), "merged", done.notes.join(", "))
+  }
+  if (path === "mix.exs") {
+    const done = mergeDeps(before, app, starter, older)
+    if (done) {
+      ;[before, app, starter] = done.texts
+      notes.push(...done.notes)
+    }
+  }
+  const folder = mkdtempSync(join(tmpdir(), "onefire-"))
+  const [a, o, b] = [app, before, starter].map((words, i) => {
+    writeFileSync(join(folder, `${i}`), words)
+    return join(folder, `${i}`)
+  })
+  const labels = ["the app", "the starter before", "the starter now"].flatMap(name => ["-L", name])
+  const done = spawnSync("git", ["merge-file", "-p", "--zdiff3", ...labels, a, o, b], { maxBuffer: 1 << 30 })
+  rmSync(folder, { recursive: true })
+  if (done.status < 0 || done.status > 127) stop(`git merge-file ${path}: ${done.stderr}`)
+  if (done.status === 0) return put(done.stdout, "merged", notes.join(", "))
+  conflict(file, done.stdout, [`${done.status} place${done.status > 1 ? "s" : ""}`, ...notes].join(", "))
+}
+
+function conflict(file, bytes, why) {
+  const mode = file.ours.mode
+  writes.set(file.path, { mode, bytes })
+  conflicts.push(file)
+  say("CONFLICT", file.path, why)
+}
+
+// ---- say it, do it
+
+const title = `${values.app}: the starter ${from ? `from ${short(from)}` : "from the first commit of the app"} to ${short(now)}`
+console.log(title)
+for (const [kind, files] of Object.entries(report)) {
+  if (files.length) console.log(`\n${kind === "kept" ? "left as the app has it" : kind} ${files.length}\n${files.map(file => `  ${file}`).join("\n")}`)
+}
+if (leftOut) console.log(`\n${leftOut} files of the first page, the demo and the sample looks have news in the starter, the app has its own or none: left out`)
+if (from === undefined && writes.size === 0) console.log(`\nonly ${STAMP} is new: the app has all the rest`)
+if (has("--plan")) process.exit(0)
+
+const main = dirname(git(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"]))
+const copy = `${main}-${branch}`
+if (existsSync(copy)) stop(`\n${copy} is there already`)
+git(root, ["worktree", "add", "-q", "-b", branch, copy, "HEAD"])
+writes.set(STAMP, { mode: "100644", bytes: Buffer.from(stampText(now)) })
+for (const [path, file] of writes) {
+  const at = join(copy, path)
+  if (lstatSync(at, { throwIfNoEntry: false })) rmSync(at)
+  if (!file) continue
+  mkdirSync(dirname(at), { recursive: true })
+  if (file.mode === "120000") symlinkSync(file.bytes.toString(), at)
+  else {
+    writeFileSync(at, file.bytes)
+    chmodSync(at, file.mode === "100755" ? 0o755 : 0o644)
+  }
+}
+git(copy, ["add", "-A", "--", ...writes.keys()])
+// the index of a merge that has stopped: "git status" names the files, "git commit" refuses
+for (const { path, ...file } of conflicts) {
+  const entries = [file.base, file.ours, file.theirs].flatMap((one, i) => {
+    if (!one) return []
+    const id = git(copy, ["hash-object", "-w", "--stdin"], { input: one.bytes })
+    return [`${one.mode} ${id} ${i + 1}\t${path}`]
+  })
+  git(copy, ["update-index", "--index-info"], { input: [`0 ${"0".repeat(40)}\t${path}`, ...entries].join("\n") + "\n" })
+}
+const unsaved = lines(git(root, ["status", "--porcelain", "--untracked-files=no"])).length
+if (unsaved) console.log(`\n${unsaved} files with changes that are not committed are not in the update`)
+console.log(`\nthe branch ${branch}: ${copy}`)
+if (conflicts.length) {
+  console.log(`\n${conflicts.length} files wait for you: mend them there, git add, then: onefire update --continue\nhow: ${GUIDE}`)
+  process.exit(1)
+}
+if (!has("--files-only")) await finish(copy, now)
+
+// ---- packages, build, databases, commit
+
+async function finish(copy, to) {
+  const open = lines(git(copy, ["diff", "--name-only", "--diff-filter=U"]))
+  const marked = lines(git(copy, ["grep", "-lE", "^(<<<<<<<|>>>>>>>) (the app|the starter now)", "--", "."], { ok: true }))
+  if (open.length || marked.length) stop(`not mended, or not in git add yet:\n${[...new Set([...open, ...marked])].map(path => `  ${path}`).join("\n")}`)
+
+  const red = []
+  const run = (command, { must = false } = {}) =>
+    new Promise(end => {
+      const since = Date.now()
+      let said = ""
+      const child = spawn("bash", ["-c", command], { cwd: copy, stdio: ["ignore", "pipe", "pipe"] })
+      for (const stream of [child.stdout, child.stderr]) stream.on("data", data => (said += data))
+      child.on("close", code => {
+        console.log(`${code === 0 ? "ok  " : "FAIL"} ${command}, ${((Date.now() - since) / 1000).toFixed(0)} s`)
+        if (code !== 0) {
+          console.log(said.split("\n").slice(-30).join("\n"))
+          if (must) stop(`\nstopped at "${command}", nothing is committed; mend it, then: onefire update --continue`)
+          red.push(command)
+        }
+        end(code === 0)
+      })
+    })
+  const npm = async () => {
+    await run("npm install --no-audit --no-fund", { must: true })
+    const behind = npmBehind(copy, to)
+    if (behind.length) await run(`npm update --no-audit --no-fund ${behind.join(" ")}`, { must: true })
+  }
+  // the skills of the libraries, the typed screens and the contract follow the new versions. In the test
+  // build, which the checks need next
+  const build = async () => (await run("MIX_ENV=test mix compile")) && (await run("MIX_ENV=test mix usage_rules.sync --yes"))
+
+  // deps, _build, node_modules, ports and databases of its own
+  if (existsSync(join(copy, "bin/copy"))) await run("bin/copy")
+  await run("mix deps.get", { must: true })
+  await run("mix deps.unlock --unused", { must: true })
+  await Promise.all([npm(), build()])
+  // a name shorter or longer than that of the starter breaks its lines elsewhere
+  await run("MIX_ENV=test mix format")
+
+  git(copy, ["add", "-A"])
+  // the checks come next, and what they name is mended in commits of its own
+  git(copy, ["commit", "-q", "--no-verify", "-m", `Onefire: the starter ${from ? `from ${short(from)} ` : ""}to ${short(to)}`])
+  console.log(`\ncommitted on ${git(copy, ["branch", "--show-current"])}: ${copy}`)
+  if (red.length) console.log(`red: ${red.join("; ")}`)
+  console.log(`next, there: mix precommit, and mend what it names; how: ${GUIDE}`)
+  console.log("after the merge, in the folder of the app: mix deps.get && npm ci && mix ash.migrate" + (git(copy, ["config", "core.hooksPath"], { ok: true }) ? "" : " && git config core.hooksPath .githooks"))
+  process.exit(red.length ? 1 : 0)
+}
+
+/** The packages that the lock of the app holds at a version older than the starter was checked with. */
+function npmBehind(copy, to) {
+  const lock = words => JSON.parse(words).packages
+  const ours = lock(readFileSync(join(copy, "package-lock.json"), "utf8"))
+  const next = lock(git(ONEFIRE, ["show", `${to}:${STARTER}package-lock.json`]))
+  const wanted = JSON.parse(readFileSync(join(copy, "package.json"), "utf8"))
+  return Object.keys({ ...wanted.dependencies, ...wanted.devDependencies }).filter(name => {
+    const [have, want] = [ours, next].map(packages => packages[`node_modules/${name}`]?.version)
+    return have && want && have !== want && newer(have, want) === want
+  })
+}

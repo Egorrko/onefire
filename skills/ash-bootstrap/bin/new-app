@@ -65,6 +65,10 @@ app=$(basename "$target")
   exit 1
 }
 module=$(sed -E 's/(^|_)([a-z0-9])/\U\2/g' <<<"$app")
+# "task" would write its modules over Task of Elixir, and no check of the app would ever be green
+if ! elixir -e "System.halt(if Code.ensure_loaded?($module), do: 1, else: 0)"; then
+  echo "$module is a module of Elixir itself: take another name, ${app}_app or what the app is for"; exit 1
+fi
 
 step() { printf '→ %s (%ss)\n' "$*" "$(( $(date +%s) - started ))"; }
 
@@ -89,20 +93,17 @@ copy_tree() { cp -a --reflink=auto "$1" "$2"; }
 if [[ $warm_only == 1 && $hit == 1 ]]; then echo "warm cache $cache_key is already there: $cache"; exit 0; fi
 [[ $warm_only == 1 && $use_cache == 0 ]] && { echo "--warm with NEW_APP_NO_CACHE=1 does nothing"; exit 1; }
 
-step "copy starter to $target as $module"
+step "copy starter to $target as $module, PORT=$port VITE_PORT=$vite_port"
 mkdir -p "$(dirname "$target")"
 cp -a "$STARTER" "$target"
 # left by a mix run inside the starter itself; the cached ones would land inside them
 rm -rf "$target/deps" "$target/_build" "$target/node_modules"
 cp "$SELF_DIR/../templates/claude/CLAUDE.md" "$target/CLAUDE.md"
 cd "$target"
-# Regular files only: sed -i on a symlink (AGENTS.md -> CLAUDE.md) would replace it with a file.
-find . -type f -not -path './deps/*' -not -path './_build/*' -not -path './node_modules/*' -print0 |
-  xargs -0 -r sh -c 'grep -lI -e AppTemplate -e app_template -e APP_TEMPLATE "$@" || true' sh | xargs -r sed -i \
-  -e "s/AppTemplate/$module/g" -e "s/app_template/$app/g" -e "s/APP_TEMPLATE/${app^^}/g"
-find . -depth -name '*app_template*' | while read -r p; do
-  mv "$p" "$(dirname "$p")/$(basename "$p" | sed "s/app_template/$app/g")"
-done
+# the name, the language and the ports in every file: what update-app compares an app with later
+[[ $one_lang == 1 ]] && only=true || only=false
+node "$SELF_DIR/../lib/starter.mjs" . \
+  "{\"app\":\"$app\",\"module\":\"$module\",\"port\":\"$port\",\"vite\":\"$vite_port\",\"lang\":\"$lang\",\"oneLang\":$only}"
 
 step "fresh secrets"
 secret() { head -c "$1" /dev/urandom | base64 -w0 | tr -d '\n' | head -c "$2"; }
@@ -112,20 +113,6 @@ done
 grep -rlE 'signing_salt: "' config lib | while read -r f; do
   sed -i -E "s#(signing_salt: \")[^\"]+#\1$(secret 12 8 | tr '+/' 'xy')#g" "$f"
 done
-
-sed -i "s/default_lang: \"en\"/default_lang: \"$lang\"/" config/config.exs
-[[ $one_lang == 0 ]] || sed -i "s/langs: :all$/langs: [\"$lang\"]/" config/config.exs
-# the keys of t in the browser are those of the default language
-sed -i "s#i18n/en.json\"#i18n/$lang.json\"#" assets/lib/i18n.ts
-
-step "dev ports: PORT=$port VITE_PORT=$vite_port"
-sed -i "s/System.get_env(\"PORT\", \"4000\")/System.get_env(\"PORT\", \"$port\")/" config/runtime.exs
-sed -i "s/System.get_env(\"VITE_PORT\", \"5173\")/System.get_env(\"VITE_PORT\", \"$vite_port\")/" config/dev.exs
-sed -i "s/VITE_PORT ?? 5173/VITE_PORT ?? $vite_port/; s/PORT ?? 4000/PORT ?? $port/" assets/vite.config.mjs
-sed -i "s/\"4000\"/\"$port\"/g; s/else 4000/else $port/g" bin/shot.mjs bin/walk bin/phones
-# rift copies take ports above the main checkout's; up runs the main one on its ports
-sed -i "s/PORT=4010 VITE_PORT=5183/PORT=$((port + 10)) VITE_PORT=$((vite_port + 10))/" .rift.toml
-sed -i "s/^port = 4000$/port = $port/; s/VITE_PORT:-5173/VITE_PORT:-$vite_port/g; s/ports 4000 and Vite 5173/ports $port and Vite $vite_port/" .up.toml
 
 # hex.pm and npm are sometimes unreachable directly from this machine; retry through the
 # local proxy when one listens on NEW_APP_PROXY (default http://127.0.0.1:10808).
@@ -195,6 +182,11 @@ quiet mix assets.build
 step "git"
 # bin/verify takes and fills the prod layer of the same cache (_build is not committed)
 [[ $use_cache == 1 ]] && echo "$cache" >_build/.starter-cache
+
+# which starter this is, for "onefire update". Nothing from a copy without git (an installed plugin) or with
+# edits of its own: the first update of such an app starts from its first commit
+"$SELF_DIR/update-app" --stamp >.onefire
+[[ -s .onefire ]] || rm .onefire
 
 git init -q
 git add -A

@@ -228,6 +228,8 @@ It takes about five minutes, once. Then choose how to start.
 
 **Fast.** In a terminal, `onefire groceries` makes the app and opens Claude Code inside it. Say the idea there. The stack is the same, so what you like can grow into a product.
 
+**An app made before.** `onefire update` in its folder brings what the starter has learned since, on a branch of its own: what you have changed is merged, what you have deleted stays deleted. `--plan` only tells.
+
 ```text
 /quick
 A shared shopping list: I paste a note, friends open the link and tick things off in the shop.
