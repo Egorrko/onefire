@@ -131,10 +131,18 @@ defmodule AppTemplate.MixProject do
   # See the documentation for `Mix` for more info on aliases.
   defp aliases do
     [
-      setup: ["cmd git config core.hooksPath .githooks", "deps.get", "ash.setup", "assets.setup", "assets.build", "run priv/repo/seeds.exs"],
+      setup: [
+        "cmd git config core.hooksPath .githooks",
+        "deps.get",
+        "ash.setup",
+        "assets.setup",
+        "assets.build",
+        "run priv/repo/seeds.exs"
+      ],
       "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
-      test: ["ash.setup --quiet", "test"],
+      # ash.setup, only when the database is not ready: dev/mix/tasks/app_template.test_db.ex
+      test: ["app_template.test_db", "test"],
       "assets.setup": ["phoenix_vite.npm assets install"],
       "assets.build": ["phoenix_vite.npm vite build --manifest --emptyOutDir true"],
       "assets.deploy": [

@@ -195,6 +195,11 @@ script can detect becomes a check.
   `useLiveEvents`. `bin/test-partitioned` splits `mix test` into `--partitions`, a
   BEAM and a database each, and ends with `mix live_vue_contract.coverage`, which
   merges them into one report.
+- **Test database.** `mix test` begins with `mix <app>.test_db`, which asks the
+  database whether it exists and has every migration, and runs `ash.setup` only
+  when it does not. No mark on the disk: a dropped database, a new migration and a
+  partition are noticed by themselves. An edited or deleted migration that has
+  already run is not, as with `ash.setup`: `MIX_ENV=test mix ash.reset`.
 - **Typed client.** `tsconfig.json` with `strict: true`, every `.vue` file with
   `<script setup lang="ts">`. Logic a component computes on the client
   (formatting, sorting, a game rule) lives in a plain `.ts` module with a vitest

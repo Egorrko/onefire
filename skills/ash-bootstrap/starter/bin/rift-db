@@ -11,7 +11,7 @@
 #
 # A copy gets DATABASE_SUFFIX=_rift_<name> in .env; config/database_suffix.exs reads it
 # in dev and test: app_template_dev_rift_<name>, app_template_test_rift_<name> (a
-# MIX_TEST_PARTITION=N partition ends in __pN). `mix test` creates the test databases (ash.setup),
+# MIX_TEST_PARTITION=N partition ends in __pN). `mix test` creates the test databases (app_template.test_db),
 # this script only drops them.
 #
 # A copy's dev database is a clone of app_template_dev_template (CREATE DATABASE … TEMPLATE, seconds).
