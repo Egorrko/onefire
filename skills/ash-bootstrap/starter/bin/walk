@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // bin/walk: what is wrong on a page and only a browser sees. It opens /dev/ui, every screen on every
 // state of its sample and the project's own pages that need nothing in their address; each on a desk
-// and in a hand, light and dark. It says what is wider than the screen, which text is cut or runs out
-// of its box, what is too small for a finger, what axe finds, what the console says.
+// and in a hand, light and dark. It says what is wider than the screen or cut at its side, which text is
+// cut or runs out of its box, what is too small for a finger, what axe finds, what the console says.
 //
 //   bin/walk                    all of it; the dev server runs
 //   bin/walk /orders/1 /orders  only these, as a page with a parameter
@@ -191,7 +191,7 @@ function measure({ finger }) {
   const boxes = function* (el) { for (let at = el; at && at !== document.body && at !== root; at = at.parentElement) yield at }
   const all = [...document.body.querySelectorAll("*")].filter(seen)
 
-  // Wider than the page. What scrolls or clips by itself holds its own content.
+  // Wider than the page. What scrolls by itself holds its own content, what clips is asked below.
   const holds = el => style(el).overflowX !== "visible"
   const past = el => el.getBoundingClientRect().right > width + 1
   const pageHides = [root, document.body].some(el => ["hidden", "clip"].includes(style(el).overflowX))
@@ -206,16 +206,97 @@ function measure({ finger }) {
     }
   }
 
-  // Text against the boxes around it, up to the first that scrolls.
-  const told = new Set()
-  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-  for (let node; (node = texts.nextNode()); ) {
+  const texts = []
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node; (node = walker.nextNode()); ) {
     const el = node.parentElement
-    if (!node.data.trim() || !seen(el) || el.closest("select, script, style, noscript") || wide.some(one => one.contains(el))) continue
+    if (!node.data.trim() || !seen(el) || el.closest("select, script, style, noscript")) continue
     const range = document.createRange()
     range.selectNodeContents(node)
     const text = range.getBoundingClientRect()
-    if (text.width === 0) continue
+    if (text.width > 0) texts.push({ el, text })
+  }
+
+  // Lost at the side of a box that clips and is about as wide as the screen: the page does not scroll
+  // there, so nobody reaches it. A narrower box that clips is a picture, a bar, a badge.
+  const isMoved = el => {
+    const { transform, translate, willChange } = style(el)
+    return transform !== "none" || translate !== "none" || willChange.includes("transform")
+  }
+  const sticks = (rect, edge) => rect.right > edge.right + 1 || rect.left < edge.left - 1
+  const isOut = (rect, edge) => rect.left >= edge.right - 1 || rect.right <= edge.left + 1
+  /** Put past the edge on purpose: a panel that waits beside its parent, a slide in a row of its like. */
+  const waits = (el, edge, clip) => {
+    const rect = el.getBoundingClientRect()
+    if (!sticks(rect, edge)) return false
+    const row = el.parentElement
+    if (isOut(rect, edge) && isOut(rect, row.getBoundingClientRect()) && (isMoved(el) || ["absolute", "fixed"].includes(style(el).position))) return true
+    const isSlide = rect.width >= edge.width / 3 && [...row.children].some(one => {
+      const other = one.getBoundingClientRect()
+      return one !== el && Math.abs(other.width - rect.width) < 2 && Math.abs(other.top - rect.top) < 2
+    })
+    // a slide that looks in from the side is told from a column that does not fit by what moves the row
+    return isSlide && (isOut(rect, edge) || isMoved(row) || style(row).touchAction.startsWith("pan-") || clip.scrollLeft !== 0 || !!el.closest("[aria-roledescription]"))
+  }
+  const lost = (el, rect, from) => {
+    let { left, right, top, bottom } = rect
+    const own = from === el ? "static" : style(el).position
+    if (own === "fixed") return
+    let chain = from === el ? [] : [el]
+    let floats = own === "absolute"
+    for (const box of boxes(from)) {
+      const { display, position, overflowX, overflowY, textOverflow, webkitLineClamp } = style(box)
+      if (display === "contents") continue
+      // what is absolute is clipped only from the box it is placed in
+      if (floats && (position !== "static" || isMoved(box))) floats = false
+      if (!floats && display !== "inline") {
+        const edge = box.getBoundingClientRect()
+        if (["hidden", "clip"].includes(overflowY)) [top, bottom] = [Math.max(top, edge.top), Math.min(bottom, edge.bottom)]
+        else if (overflowY !== "visible") [top, bottom] = [edge.top, edge.bottom]
+        if (bottom - top <= 1) return
+        if (["hidden", "clip"].includes(overflowX)) {
+          const over = Math.max(right - edge.right, edge.left - left)
+          const meant = textOverflow === "ellipsis" || webkitLineClamp !== "none"
+          if (over > 1 && !meant && edge.width >= width * 0.8) {
+            if (chain.some(one => waits(one, edge, box))) return
+            const inside = chain.findIndex(one => !sticks(one.getBoundingClientRect(), edge))
+            return { culprit: chain[(inside === -1 ? chain.length : inside) - 1] ?? el, box, edge }
+          }
+          ;[left, right] = [Math.max(left, edge.left), Math.min(right, edge.right)]
+          if (right - left <= 1) return
+        } else if (overflowX !== "visible") {
+          // what scrolls is reached as far as its box is
+          ;[left, right] = [edge.left, edge.right]
+          chain = []
+        }
+      }
+      chain.push(box)
+      if (position === "fixed") return
+      if (position === "absolute") floats = true
+    }
+  }
+  const PRESSED = "button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=option]"
+  const needed = [
+    ...all.filter(el => el.matches(PRESSED)).map(el => ({ el, rect: el.getBoundingClientRect(), from: el.parentElement })),
+    ...texts.map(({ el, text }) => ({ el, rect: text, from: el })),
+  ]
+  for (const { el, rect, from } of needed) {
+    if (rect.width <= 1 || rect.height <= 1 || el.closest("[inert]") || wide.some(one => one.contains(el))) continue
+    const found = lost(el, rect, from)
+    if (!found) continue
+    const { culprit, box, edge } = found
+    const reach = culprit.getBoundingClientRect()
+    // words that run out of a box that fits are measured by themselves
+    const { left, right } = sticks(reach, edge) ? reach : rect
+    const what = culprit === el ? "" : `, and with it ${name(el)}`
+    wide.push(culprit)
+    say("wide", culprit, `is cut by ${px(Math.max(right - edge.right, edge.left - left))} px at the side of ${name(box).split(" ")[0]}, which does not scroll${what}. Let it wrap or shrink (flex-wrap, min-w-0, max-w-full); what is meant to be past the edge has aria-hidden or inert, a carousel aria-roledescription`)
+  }
+
+  // Text against the boxes around it, up to the first that scrolls.
+  const told = new Set()
+  for (const { el, text } of texts) {
+    if (wide.some(one => one.contains(el))) continue
     // the letters of a tight line reach a little over it
     const spare = parseFloat(style(el).fontSize) * 0.35
     let freeX = false
@@ -254,7 +335,6 @@ function measure({ finger }) {
   if (root.scrollWidth > width + 1 && out.length === 0) say("wide", document.body, `scrolls sideways by ${root.scrollWidth - width} px. Look for a negative margin or an element drawn by ::before or ::after`)
 
   // Under a finger: 44 px each way, with the area that touch-target adds and the label around it.
-  const PRESSED = "button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=option]"
   for (const el of finger ? all.filter(one => one.matches(PRESSED)) : []) {
     // a link inside a sentence is as high as its line
     const inSentence = style(el).display === "inline" && [...el.parentElement.childNodes].some(one => one.nodeType === 3 && one.data.trim())

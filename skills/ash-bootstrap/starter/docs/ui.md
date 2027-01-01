@@ -67,6 +67,10 @@ whoever is in, the sign-in, is then walked as a stranger), `--look <name>` takes
 a page, a size, a theme, an element, what is wrong and how to mend it:
 
 - a page that scrolls sideways; a table or code that scrolls by itself is right;
+- a button, a link, a field or a text cut at the side of a box that clips (`overflow-x-clip`, `overflow-hidden`)
+  and is at least 80% as wide as the screen: nobody can scroll to it. Right are slides in a row, a panel parked
+  past the edge, an ellipsis; what else is there on purpose has `aria-hidden` or `inert`, a carousel
+  `aria-roledescription`;
 - text cut without an ellipsis, a heading cut at all (a cut that is meant has the whole text in
   `title`), text that runs out of its box;
 - under a finger, less than 44 px to press, `touch-target` and the label counted in;

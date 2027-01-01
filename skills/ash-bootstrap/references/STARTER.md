@@ -56,6 +56,8 @@ Updated on 2026-12-27 (0.6.0): `bin/gate --form` at every commit (`.githooks/pre
 
 Updated on 2027-01-02: `mix test` runs `ash.setup` only when the test database is not ready (`dev/mix/tasks/app_template.test_db.ex`): one small file in 1.5 s instead of 4.4 s, medians of four pairs on a new project. mint 1.12.2: `hex.audit` named EEF-CVE-2026-155482 in 1.12.1. Running only the vitest tests a change touches was measured and left out: on the starter the choice takes 1.4 s and all the tests 3.3 s; on a project with 33 files of tests choosing and running 4 or 5 of them took 10.1 s, all of them 8.4 s (medians of nine, a loaded machine).
 
+Updated on 2027-01-02: `bin/walk` names what a box with `overflow-x: clip` or `hidden`, at least 80% as wide as the screen, cuts at its side. Before it a card of 480 px on a phone of 390, its button past the edge inside `overflow-x-clip`, passed as "nothing to mend": the page does not scroll there, and whatever lay in a box that clips was taken for meant.
+
 ## Warm cache
 
 `bin/new-app` keeps `deps/`, `_build/{dev,test}` without the app's own code and consolidated protocols, and `node_modules` in `${ASH_BOOTSTRAP_CACHE:-~/.cache/ash-bootstrap}/<key>`, the key a hash of the starter's `mix.lock`, `package-lock.json`, the Elixir, OTP and Node versions and the platform. A hit copies the tree (a reflink on btrfs and xfs) and compiles only the project: about ten seconds instead of two minutes. `bin/verify` reads the path from `_build/.starter-cache` and adds `_build/prod` after the first prod build. A starter refresh changes the key, so stale entries are never used; delete old directories by hand. `NEW_APP_NO_CACHE=1` bypasses it.
