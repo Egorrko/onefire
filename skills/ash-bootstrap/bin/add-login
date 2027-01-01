@@ -131,6 +131,10 @@ config :phoenix, :filter_parameters, ["password", "Password", "token", "secret"]
     {:ok, conn: %{Phoenix.ConnTest.build_conn() | remote_ip: address}}
 ` }, "remote_ip:"],
 ]
+// a project made before the starter asked for the checks of every screen has no such list
+if (/unchecked: \[/.test(read("config/test.exs"))) edits.push(["config/test.exs", /unchecked: \[\n/, { after: `    {${module}Web.AccountLive, [:rights, :at_once],
+     "a person's own page: it takes no id, and the same new password twice is one password"},
+` }, `${module}Web.AccountLive`])
 const stack = "deploy/swarm/stack.yml"
 if (existsSync(at(stack))) edits.push([stack, / *POOL_SIZE: [^\n]*\n/, { after: `      # Traefik stands in front
       PROXY_HOPS: "\${PROXY_HOPS:-1}"

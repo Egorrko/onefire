@@ -15,7 +15,7 @@ files=$(find test -name '*_test.exs' | wc -l)
 most=$((files / 5 + 1))
 n=${TEST_PARTITIONS:-$((most < 4 ? most : 4))}
 out=$PWD/_build/test-partitioned
-rm -rf "$out" _build/live_vue_contract_coverage
+rm -rf "$out" _build/live_vue_contract_coverage _build/ash_live_vue_checked
 mkdir -p "$out"
 
 # once, or the parts wait for each other at the lock of the build
@@ -46,4 +46,7 @@ for ((i = 1; i <= n; i++)); do
 done
 pids=()
 mix live_vue_contract.coverage
+# a screen that no test has put through Rights, AtOnce and Fuzz is red. The marks of the tests say it, so
+# only when all of them ran and none failed; an exception, with its reason, is in config/test.exs
+if [[ $failed == 0 && " $*" != *" test/"* ]]; then mix ash_live_vue.checked || failed=1; fi
 exit "$failed"

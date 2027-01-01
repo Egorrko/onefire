@@ -71,3 +71,5 @@ Monthly, or when a stack package releases a major version:
 3. Replace `starter/` with it, excluding `_build`, `deps`, `node_modules`, `priv/static/assets`, `log`.
 4. `bin/new-app` into two scratch names (`demo_shop`, `zulu_app`), `bin/verify` in each: both green. Then `bin/add-login`, open in one and closed in the other, and `bin/verify` again; newer versions of its packages go into `login/mix.lock`. Then drop their databases.
 5. Update the versions above, `mise.toml` with the `Dockerfile` ARGs, and `INSTALLER_DEFECTS.md`; bump the plugin version.
+
+Updated on 2027-01-02: a screen on `ash_live_vue` without `Rights`, `AtOnce` or `Fuzz` is red (`mix ash_live_vue.checked` at the end of `bin/test-partitioned`). Before it the skill only advised them.

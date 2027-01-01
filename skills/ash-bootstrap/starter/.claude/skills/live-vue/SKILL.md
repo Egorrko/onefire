@@ -24,6 +24,7 @@ mix usage_rules.search_docs "search term" -p ash_live_vue -p live_vue -p live_vu
 
 ## Available Mix Tasks
 
+- `mix ash_live_vue.checked` - Names the screens that no test has put through Rights, AtOnce and Fuzz
 - `mix compile.ash_live_vue` - Writes the typed clients of the screens that use AshLiveVue
 - `mix compile.both_sides` - Writes the functions marked @browser true for TypeScript
 - `mix live_vue.install`

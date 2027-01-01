@@ -68,8 +68,10 @@ written, `bin/gate` looks at the diff and runs only what it can break, and says 
   checks `<.vue>` tags against `defineProps<T>()` and `pushEvent`/`handle_event`
   against `useLiveEvents<T>()`, at compile time and in tests, with a coverage report.
 - **Rights and races**: `AshLiveVue.Rights` opens a screen as each person and writes who sees which record and
-  which act went through; with the sign-in, a screen that is in no such table is red. `AshLiveVue.AtOnce` makes the same
-  call eight times at once, and is red when more get through than one after another.
+  which act went through; `taken_away!` takes a right away while the page is open. `AshLiveVue.AtOnce` makes the same
+  call eight times at once, and is red when more get through than one after another, or when one of two different
+  edits is lost without a word. `AshLiveVue.Fuzz` sends the page's acts at random. A screen that no test has put
+  through the three turns `mix precommit` red, which names it; an exception stands in `config/test.exs` with its reason.
 - **Architecture**: `boundary` between Ash domains, each with an explicit export list;
   Credo project checks: `Repo` and `authorize?: false` only in listed files, each with
   its reason, 600 lines per file, comments that explain in their own words instead of

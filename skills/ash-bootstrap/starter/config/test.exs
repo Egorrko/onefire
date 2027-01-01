@@ -55,6 +55,15 @@ config :app_template, dev_routes: true
 # page gets are put together as in the browser
 config :live_vue, track_client_props: true
 
+# Every screen (`use AshLiveVue`) has a test of who may what (Rights), of two people at once (AtOnce) and of
+# anything a page may send (Fuzz): bin/test-partitioned ends with mix ash_live_vue.checked, which names those
+# without. A screen that needs none of a kind stands here, with the reason.
+config :ash_live_vue,
+  unchecked: [
+    {AppTemplateWeb.VueDemoLive, [:rights, :at_once],
+     "the demo of the starter, in memory and of nobody"}
+  ]
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 
